@@ -407,7 +407,6 @@ async function renderPremieres(archive = false) {
           </div>
           <div class="week-badges">
             ${countdown ? `<span class="pill">${esc(countdown)}</span>` : ""}
-            <span class="pill phase ${ph.key}">${esc(ph.label)}</span>
           </div>
         </div>
         ${films.map((f) => filmRow(f, ph, dm)).join("")}
