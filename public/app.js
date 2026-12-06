@@ -162,19 +162,9 @@ function filmView(f) {
     talking: ai.talking_points ?? [],
     why: ai.why_important,
     audience: ai.audience,
-    rating: r.rating || f.rating,
     imdb: r.imdb || ai.imdb_url,
     featured: f.featuredOverride ?? f.featuredExcel,
   };
-}
-
-function ratingBadge(rating, ph) {
-  if (!rating) return "";
-  const dashed = ph.key === "teaser";
-  const title = dashed
-    ? "Teaser időszak: előzetes, szaggatott karikás korhatár-jelölés kötelező (amíg az NMHH nem dönt)"
-    : "Konverziós időszak: végleges, teli karikás korhatár-jelölés kötelező";
-  return `<span class="rating ${dashed ? "dashed" : "solid"}" title="${esc(title)}">${esc(rating)}</span>`;
 }
 
 function materials(f, dist) {
@@ -223,7 +213,6 @@ function filmRow(f, ph, dm) {
       <div class="row-main">
         <div class="title-row">
           ${v.featured ? `<span class="pill star" title="Kiemelt premier: emelt szintű kommunikációs protokoll">★ Kiemelt</span>` : ""}
-          ${ratingBadge(v.rating, ph)}
           ${aiStatus(f)}
           ${flags.length ? `<span class="pill warnpill" title="${esc(flags.join(" · "))}">⚠ ${esc(flags.join(" · "))}</span>` : ""}
           ${officialWeek ? `<span class="pill warnpill">Hivatalos premier: ${esc(fmtShort(officialWeek))}</span>` : ""}
@@ -273,7 +262,6 @@ function otherRow(r) {
       <div class="row-main">
         <div class="title-row">
           <span class="pill np">AZ ETELE CINEMA NEM VESZI MŰSORRA</span>
-          ${r.rating ? `<span class="rating dashed">${esc(r.rating)}</span>` : ""}
           ${r.note ? `<span class="pill">${esc(r.note)}</span>` : ""}
         </div>
         <h3>${esc(r.titleHu || r.titleOrig)}${r.titleHu && r.titleHu !== r.titleOrig ? ` <span class="en">${esc(r.titleOrig)}</span>` : ""}</h3>
@@ -433,7 +421,6 @@ function relRow(r) {
       r.note ? ` <span class="pill">${esc(r.note)}</span>` : ""
     }</td>
     <td>${esc(r.distributorName ?? "")}</td>
-    <td class="nowrap">${esc(r.rating ?? "")}</td>
     <td class="chk"><input type="checkbox" class="rplay" ${r.played ? "checked" : ""} aria-label="Játsszuk"/></td>
     <td class="chk"><input type="checkbox" class="rfeat" ${r.featured ? "checked" : ""} ${r.played ? "" : "disabled"} aria-label="Kiemelt"/></td>
     <td class="muted small nowrap">${esc(origin)}</td>
@@ -450,8 +437,8 @@ function releasesTable(rel) {
       <span class="muted small" id="relCount">${rel.rows.length} megjelenés, ebből ${played} műsoron</span>
     </div>
     <div class="tablewrap relwrap"><table class="admin rel">
-      <thead><tr><th>Hét</th><th>Film</th><th>Forgalmazó</th><th>Korhatár</th><th>Játsszuk</th><th>Kiemelt</th><th></th></tr></thead>
-      <tbody>${rel.rows.map(relRow).join("") || `<tr><td colspan="7" class="empty">Ebben az időszakban nincs megjelenés.</td></tr>`}</tbody>
+      <thead><tr><th>Hét</th><th>Film</th><th>Forgalmazó</th><th>Játsszuk</th><th>Kiemelt</th><th></th></tr></thead>
+      <tbody>${rel.rows.map(relRow).join("") || `<tr><td colspan="6" class="empty">Ebben az időszakban nincs megjelenés.</td></tr>`}</tbody>
     </table></div>
     ${
       ownOnly.length

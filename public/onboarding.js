@@ -61,7 +61,7 @@ export const DEFAULT_ONBOARDING = `
           <p class="rule">⚠ Kötelező: a <b>végleges, teli karikás</b> korhatár-jelölés.</p>
         </div>
       </div>
-      <p class="tip">💡 A Premierek oldalon minden hétnél látod, melyik fázisban vagyunk, és a korhatár-jelölés is szaggatott vagy teli karikával jelenik meg.</p>
+      <p class="tip">💡 A Premierek oldalon minden hétnél látod, melyik fázisban vagyunk. Az aktuális korhatár-jelölést mindig a forgalmazó friss anyagán ellenőrizd.</p>
     </section>
 
     <section class="onb-sec">
