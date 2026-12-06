@@ -3,7 +3,7 @@ import { renderOnboarding, renderDistributors } from "./onboarding.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const view = $("#view");
-const state = { role: null, weekOffset: 0, compact: localStorage.getItem("pn_compact") === "1", pollTimer: null };
+const state = { role: null, weekOffset: 0, showOthers: localStorage.getItem("pn_others") !== "0", open: new Set(), pollTimer: null };
 
 export const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -121,9 +121,10 @@ function weekRange() {
 function filmView(f) {
   const ai = f.ai?.data ?? {};
   const m = f.manual ?? {};
+  const r = f.release ?? {};
   return {
-    titleHu: m.titleHu || ai.title_hu || f.titleHu,
-    titleEn: m.titleEn || ai.title_en || f.titleEn,
+    titleHu: m.titleHu || r.titleHu || ai.title_hu || f.titleHu,
+    titleEn: m.titleEn || r.titleOrig || ai.title_en || f.titleEn,
     poster: m.posterUrl || ai.poster_url,
     genres: m.genresHu ? m.genresHu.split(",").map((s) => s.trim()).filter(Boolean) : ai.genres_hu?.length ? ai.genres_hu : null,
     plot: m.plotHu || ai.plot_hu,
@@ -131,6 +132,8 @@ function filmView(f) {
     talking: ai.talking_points ?? [],
     why: ai.why_important,
     audience: ai.audience,
+    rating: r.rating || f.rating,
+    imdb: r.imdb || ai.imdb_url,
     featured: f.featuredOverride ?? f.featuredExcel,
   };
 }
@@ -159,73 +162,102 @@ function materials(f, dist) {
   return links.join("");
 }
 
-function updateBlock(f) {
-  const u = f.update;
-  if (!u)
-    return `<div class="upd none" title="A forgalmazói YouTube csatornákon nem találtunk ilyen című videót. A címek gyakran eltérnek – nézd meg a forgalmazói felületen.">Nincs automatikus találat</div>`;
-  const days = Math.floor((Date.now() - new Date(u.date)) / DAY);
-  const age = days <= 0 ? "ma" : days === 1 ? "tegnap" : `${days} napja`;
-  return `<div class="upd ${days <= 3 ? "fresh" : ""}"><b>${esc(fmtDate(u.date))}</b> <span class="muted">(${age})</span><br>
-    <a target="_blank" rel="noopener" href="${safeUrl(u.url)}">${esc(u.title)}</a><br><span class="muted small">${esc(u.source)}</span></div>`;
-}
-
 function aiStatus(f) {
   const s = f.ai?.status;
-  if (s === "pending" || s === "running") return `<span class="pill ai">⏳ AI dolgozik…</span>`;
+  if (s === "pending" || s === "running") return `<span class="pill ai">⏳ AI dolgozik</span>`;
   if (s === "error") return `<span class="pill err" title="${esc(f.ai.error)}">AI hiba</span>`;
   if (!f.ai) return `<span class="pill muted">Még nincs AI-adat</span>`;
   return "";
 }
 
-function filmCard(f, ph, distMap) {
+const posterImg = (url, alt) =>
+  url
+    ? `<img loading="lazy" src="${safeUrl(url)}" alt="${esc(alt)}" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'noposter',innerHTML:'🎞️'}))" />`
+    : `<div class="noposter">🎞️</div>`;
+
+function filmRow(f, ph, dm) {
   const v = filmView(f);
-  const dist = distMap[f.distributor];
+  const dist = dm[f.distributor];
   const ai = f.ai?.data ?? {};
+  const open = state.open.has(f.id);
+  const officialWeek = f.release && f.release.week !== f.week ? f.release.week : null;
   const links = [
     ai.trailer_url && `<a target="_blank" rel="noopener" href="${safeUrl(ai.trailer_url)}">Előzetes</a>`,
+    v.imdb && `<a target="_blank" rel="noopener" href="${safeUrl(v.imdb)}">IMDb</a>`,
     ai.tmdb_url && `<a target="_blank" rel="noopener" href="${safeUrl(ai.tmdb_url)}">TMDB</a>`,
-    ai.imdb_url && `<a target="_blank" rel="noopener" href="${safeUrl(ai.imdb_url)}">IMDb</a>`,
   ].filter(Boolean);
-  return `<article class="film ${v.featured ? "featured" : ""} ${state.compact ? "compact" : ""}">
-    <div class="poster">${
-      v.poster ? `<img loading="lazy" src="${safeUrl(v.poster)}" alt="${esc(v.titleHu)} plakát" />` : `<div class="noposter">🎞️<br><span>Nincs plakát</span></div>`
-    }</div>
-    <div class="body">
-      <div class="title-row">
-        ${v.featured ? `<span class="pill star" title="Kiemelt premier: emelt szintű kommunikációs protokoll">★ Kiemelt</span>` : ""}
-        ${ratingBadge(f.rating, ph)}
-        ${aiStatus(f)}
+  const flags = [f.titleNote, f.release?.note].filter(Boolean);
+  return `<article class="row film ${v.featured ? "featured" : ""} ${open ? "open" : ""}" data-id="${esc(f.id)}">
+    <div class="row-head" role="button" tabindex="0" aria-expanded="${open}">
+      <div class="thumb">${posterImg(v.poster, v.titleHu)}</div>
+      <div class="row-main">
+        <div class="title-row">
+          ${v.featured ? `<span class="pill star" title="Kiemelt premier: emelt szintű kommunikációs protokoll">★ Kiemelt</span>` : ""}
+          ${ratingBadge(v.rating, ph)}
+          ${aiStatus(f)}
+          ${flags.length ? `<span class="pill warnpill" title="${esc(flags.join(" · "))}">⚠ ${esc(flags.join(" · "))}</span>` : ""}
+          ${officialWeek ? `<span class="pill warnpill">Hivatalos premier: ${esc(fmtShort(officialWeek))}</span>` : ""}
+        </div>
+        <h3>${esc(v.titleHu)}${v.titleEn && v.titleEn !== v.titleHu ? ` <span class="en">${esc(v.titleEn)}</span>` : ""}</h3>
+        <div class="meta">
+          <span class="dist">${esc(f.distributorName || "Forgalmazó nincs megadva")}</span>
+          ${(v.genres ?? (f.genresRaw ? [f.genresRaw] : [])).map((g) => `<span class="chip">${esc(g)}</span>`).join("")}
+        </div>
+        ${v.plot ? `<p class="plot-line">${esc(v.plot)}</p>` : ""}
       </div>
-      <h3>${esc(v.titleHu)}</h3>
-      ${v.titleEn && v.titleEn !== v.titleHu ? `<div class="en">${esc(v.titleEn)}</div>` : ""}
-      <div class="meta">
-        <span class="dist">${esc(f.distributorName || "Forgalmazó nincs megadva")}</span>
-        ${(v.genres ?? (f.genresRaw ? [f.genresRaw] : [])).map((g) => `<span class="chip">${esc(g)}</span>`).join("")}
-      </div>
-      ${f.titleNote ? `<div class="flag">⚠ ${esc(f.titleNote)}</div>` : ""}
-      ${f.note ? `<div class="teamnote"><b>Csapat megjegyzése:</b> ${esc(f.note)}</div>` : ""}
-      <div class="details">
-        ${v.plot ? `<p class="plot">${esc(v.plot)}</p>` : ""}
-        ${v.why ? `<p class="why"><b>Miért fontos:</b> ${esc(v.why)}</p>` : ""}
-        ${v.highlights.length ? `<div class="hl"><h4>Mit lehet kiemelni</h4><ul>${v.highlights.map((h) => `<li>${esc(h)}</li>`).join("")}</ul></div>` : ""}
-        ${v.talking.length ? `<div class="hl tp"><h4>Posztötletek, kommunikációs szögek</h4><ul>${v.talking.map((h) => `<li>${esc(h)}</li>`).join("")}</ul></div>` : ""}
-        ${v.audience ? `<p class="muted small"><b>Célcsoport:</b> ${esc(v.audience)}</p>` : ""}
-        ${links.length ? `<p class="links">${links.join(" · ")}</p>` : ""}
-        ${
-          ai.sources?.length
-            ? `<details class="sources"><summary>Források (${ai.sources.length})</summary>${ai.sources
-                .map((s) => `<a target="_blank" rel="noopener" href="${safeUrl(s)}">${esc(s.replace(/^https?:\/\/(www\.)?/, "").slice(0, 70))}</a>`)
-                .join("")}</details>`
-            : ""
-        }
+      <div class="chev" aria-hidden="true">▾</div>
+    </div>
+    <div class="row-body">
+      <div class="body-grid">
+        <div class="big-poster">${posterImg(v.poster, v.titleHu)}</div>
+        <div class="details">
+          ${f.note ? `<div class="teamnote"><b>Csapat megjegyzése:</b> ${esc(f.note)}</div>` : ""}
+          ${v.plot ? `<p class="plot">${esc(v.plot)}</p>` : `<p class="muted">Még nincs tartalom. Az admin oldalon az AI kitöltheti.</p>`}
+          ${v.why ? `<p class="why"><b>Miért fontos:</b> ${esc(v.why)}</p>` : ""}
+          ${v.highlights.length ? `<div class="hl"><h4>Mit lehet kiemelni</h4><ul>${v.highlights.map((h) => `<li>${esc(h)}</li>`).join("")}</ul></div>` : ""}
+          ${v.talking.length ? `<div class="hl tp"><h4>Posztötletek, kommunikációs szögek</h4><ul>${v.talking.map((h) => `<li>${esc(h)}</li>`).join("")}</ul></div>` : ""}
+          ${v.audience ? `<p class="small"><b>Célcsoport:</b> ${esc(v.audience)}</p>` : ""}
+          ${links.length ? `<p class="links">${links.join(" · ")}</p>` : ""}
+          ${
+            ai.sources?.length
+              ? `<details class="sources"><summary>Források (${ai.sources.length})</summary>${ai.sources
+                  .map((s) => `<a target="_blank" rel="noopener" href="${safeUrl(s)}">${esc(s.replace(/^https?:\/\/(www\.)?/, "").slice(0, 80))}</a>`)
+                  .join("")}</details>`
+              : ""
+          }
+        </div>
+        <aside class="side">
+          <h4>Forgalmazói anyagok</h4>
+          <div class="mat">${materials(f, dist)}</div>
+        </aside>
       </div>
     </div>
-    <aside class="side">
-      <h4>Forgalmazói anyagok</h4>
-      <div class="mat">${materials(f, dist)}</div>
-      <h4>Utolsó forgalmazói frissítés</h4>
-      ${updateBlock(f)}
-    </aside>
+  </article>`;
+}
+
+function otherRow(r) {
+  const open = state.open.has(r.rid);
+  return `<article class="row notplayed ${open ? "open" : ""}" data-id="${esc(r.rid)}">
+    <div class="row-head" role="button" tabindex="0" aria-expanded="${open}">
+      <div class="thumb"><div class="noposter">🎞️</div></div>
+      <div class="row-main">
+        <div class="title-row">
+          <span class="pill np">AZ ETELE CINEMA NEM VESZI MŰSORRA</span>
+          ${r.rating ? `<span class="rating dashed">${esc(r.rating)}</span>` : ""}
+          ${r.note ? `<span class="pill">${esc(r.note)}</span>` : ""}
+        </div>
+        <h3>${esc(r.titleHu || r.titleOrig)}${r.titleHu && r.titleHu !== r.titleOrig ? ` <span class="en">${esc(r.titleOrig)}</span>` : ""}</h3>
+        <div class="meta">
+          <span class="dist">${esc(r.distributorName || "")}</span>
+          ${r.genres ? `<span class="chip">${esc(r.genres)}</span>` : ""}
+        </div>
+      </div>
+      <div class="chev" aria-hidden="true">▾</div>
+    </div>
+    <div class="row-body"><div class="details pad">
+      <p class="muted">A hivatalos forgalmazói megjelenési listában szerepel, de nincs a mi műsorlistánkon.</p>
+      ${r.imdb ? `<p class="links"><a target="_blank" rel="noopener" href="${safeUrl(r.imdb)}">IMDb</a></p>` : ""}
+    </div></div>
   </article>`;
 }
 
@@ -235,73 +267,129 @@ async function distMap() {
   return Object.fromEntries(distCache.map((d) => [d.key, d]));
 }
 
+/** AI-folyamat figyelése villódzás nélkül: csak egy állapotsáv frissül, az oldal akkor rajzolódik újra, ha minden kész. */
+function watchAi(from, to, rerender, initial) {
+  clearInterval(state.pollTimer);
+  const bar = $("#aiProgress");
+  const show = (s) => {
+    const busy = s.pending + s.running;
+    if (!bar) return busy;
+    bar.classList.toggle("hidden", busy === 0);
+    bar.innerHTML = `<span class="spinner"></span> Az AI dolgozik: <b>${s.done}</b> / ${s.total} film kész${s.error ? `, ${s.error} hiba` : ""}. Az oldal magától frissül, amint minden adat megvan.`;
+    return busy;
+  };
+  if (!show(initial)) return;
+  state.pollTimer = setInterval(async () => {
+    try {
+      const s = await api(`/api/films?from=${from}&to=${to}&status=1`);
+      if (show(s) === 0) {
+        clearInterval(state.pollTimer);
+        rerender();
+      }
+    } catch {
+      /* következő körben újra */
+    }
+  }, 10000);
+}
+
+function statusOf(films) {
+  const c = (st) => films.filter((f) => f.ai?.status === st).length;
+  return { total: films.length, pending: c("pending"), running: c("running"), done: c("done"), error: c("error") };
+}
+
+function bindRows(root) {
+  root.querySelectorAll(".row-head").forEach((h) => {
+    const toggle = () => {
+      const row = h.closest(".row");
+      const id = row.dataset.id;
+      const open = !row.classList.contains("open");
+      row.classList.toggle("open", open);
+      h.setAttribute("aria-expanded", open);
+      open ? state.open.add(id) : state.open.delete(id);
+    };
+    h.onclick = (e) => !e.target.closest("a") && toggle();
+    h.onkeydown = (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), toggle());
+  });
+}
+
 async function renderPremieres() {
   const weeks = weekRange();
   const today = todayBp();
-  view.innerHTML = `<div class="loading">Betöltés…</div>`;
-  const [data, dm] = await Promise.all([api(`/api/films?from=${weeks[0]}&to=${weeks[2]}`), distMap()]);
-  const byWeek = Object.fromEntries(weeks.map((w) => [w, []]));
-  for (const f of data.films) (byWeek[f.week] ??= []).push(f);
+  const from = weeks[0];
+  const to = weeks[2];
+  if (!view.querySelector(".week")) view.innerHTML = `<div class="loading">Betöltés…</div>`;
+  const [data, dm] = await Promise.all([api(`/api/films?from=${from}&to=${to}`), distMap()]);
+  const scrollY = window.scrollY;
 
   const header = `<section class="toolbar">
       <div class="nav-weeks">
         <button class="btn small" id="prevW" title="Előző hét">◀</button>
         <button class="btn small ${state.weekOffset === 0 ? "primary" : ""}" id="nowW">Következő 3 hét</button>
         <button class="btn small" id="nextW" title="Következő hét">▶</button>
-        <span class="muted range">${esc(fmt(weeks[0], { year: "numeric", month: "long", day: "numeric" }))} – ${esc(fmtShort(addDays(weeks[2], 6)))}</span>
+        <span class="muted range">${esc(fmt(from, { year: "numeric", month: "long", day: "numeric" }))} – ${esc(fmtShort(addDays(to, 6)))}</span>
       </div>
       <div class="nav-tools">
-        <label class="switch"><input type="checkbox" id="compact" ${state.compact ? "checked" : ""}/> Tömör nézet</label>
-        <button class="btn small" id="checkUpd" title="A forgalmazói YouTube csatornák átnézése most">↻ Forgalmazói frissítések</button>
-        <span class="muted small">${data.updatesCheckedAt ? `Utolsó ellenőrzés: ${esc(fmtDateTime(data.updatesCheckedAt))}` : "Még nem volt ellenőrzés"}</span>
+        <label class="switch"><input type="checkbox" id="showOthers" ${state.showOthers ? "checked" : ""}/> Nem műsorra vett filmek is</label>
+        <button class="btn small ghost" id="expandAll">Mind kinyit</button>
+        <button class="btn small ghost" id="collapseAll">Mind bezár</button>
       </div>
-    </section>`;
+    </section>
+    <div id="aiProgress" class="progress hidden"></div>
+    ${
+      data.releases
+        ? `<p class="muted small srcline">Hivatalos megjelenési lista: <a target="_blank" rel="noopener" href="${safeUrl(data.releases.source)}">${esc(
+            data.releases.sourceTitle,
+          )}</a> · szinkronizálva: ${esc(fmtDateTime(data.releases.syncedAt))}</p>`
+        : `<p class="muted small srcline">A hivatalos megjelenési lista még nincs szinkronizálva (Admin → Megjelenések szinkronizálása).</p>`
+    }`;
 
   const sections = weeks
     .map((w) => {
-      const films = (byWeek[w] || []).sort((a, b) => (filmView(b).featured ? 1 : 0) - (filmView(a).featured ? 1 : 0));
+      const films = data.films
+        .filter((f) => f.week === w)
+        .sort((a, b) => (filmView(b).featured ? 1 : 0) - (filmView(a).featured ? 1 : 0) || filmView(a).titleHu.localeCompare(filmView(b).titleHu, "hu"));
+      const others = state.showOthers ? data.others.filter((r) => r.week === w) : [];
       const ph = phase(w, today);
       const d = daysBetween(today, w);
       const countdown = d > 1 ? `${d} nap múlva` : d === 1 ? "holnap" : d === 0 ? "ma" : "";
       const monday = addDays(w, -3);
+      const nOthers = data.others.filter((r) => r.week === w).length;
       return `<section class="week">
         <div class="week-head">
           <div>
             <h2>${esc(fmt(w, { month: "long", day: "numeric" }))} <span class="muted">csütörtök</span></h2>
-            <div class="muted small">Mozihét: ${esc(fmtShort(w))} – ${esc(fmtShort(addDays(w, 6)))} · Műsor kikerül: ${esc(fmtShort(monday))} (hétfő este)</div>
+            <div class="muted small">Mozihét: ${esc(fmtShort(w))} – ${esc(fmtShort(addDays(w, 6)))} · Műsor kikerül: ${esc(fmtShort(monday))} (hétfő este) · ${films.length} műsoron${
+              nOthers ? `, ${nOthers} nem` : ""
+            }</div>
           </div>
           <div class="week-badges">
             ${countdown ? `<span class="pill">${esc(countdown)}</span>` : ""}
             <span class="pill phase ${ph.key}">${esc(ph.label)}</span>
           </div>
         </div>
-        ${films.length ? films.map((f) => filmCard(f, ph, dm)).join("") : `<div class="empty">Erre a hétre nincs premier a listában.</div>`}
+        ${films.map((f) => filmRow(f, ph, dm)).join("")}
+        ${others.map(otherRow).join("")}
+        ${!films.length && !others.length ? `<div class="empty">Erre a hétre nincs premier a listában.</div>` : ""}
       </section>`;
     })
     .join("");
 
   view.innerHTML = header + sections;
+  window.scrollTo(0, scrollY);
+  bindRows(view);
   $("#prevW").onclick = () => ((state.weekOffset -= 1), renderPremieres());
   $("#nextW").onclick = () => ((state.weekOffset += 1), renderPremieres());
   $("#nowW").onclick = () => ((state.weekOffset = 0), renderPremieres());
-  $("#compact").onchange = (e) => {
-    state.compact = e.target.checked;
-    localStorage.setItem("pn_compact", state.compact ? "1" : "0");
+  $("#showOthers").onchange = (e) => {
+    state.showOthers = e.target.checked;
+    localStorage.setItem("pn_others", state.showOthers ? "1" : "0");
     renderPremieres();
   };
-  $("#checkUpd").onclick = async (e) => {
-    e.target.disabled = true;
-    e.target.textContent = "Ellenőrzés…";
-    try {
-      const r = await api("/api/check-updates", { method: "POST" });
-      toast(r.errors?.length ? `Kész, de hibák: ${r.errors.join("; ")}` : "Forgalmazói frissítések ellenőrizve");
-    } catch (err) {
-      toast(err.message);
-    }
-    renderPremieres();
-  };
-  const busy = data.films.some((f) => f.ai && ["pending", "running"].includes(f.ai.status));
-  if (busy) state.pollTimer = setInterval(() => location.hash.match(/^#?\/?$/) && renderPremieres(), 15000);
+  $("#expandAll").onclick = () =>
+    view.querySelectorAll(".row").forEach((r) => (r.classList.add("open"), state.open.add(r.dataset.id)));
+  $("#collapseAll").onclick = () =>
+    view.querySelectorAll(".row").forEach((r) => (r.classList.remove("open"), state.open.delete(r.dataset.id)));
+  watchAi(from, to, () => location.hash.match(/^#?\/?$/) && renderPremieres(), statusOf(data.films));
 }
 
 // ---------- Admin ----------
@@ -357,6 +445,19 @@ async function renderAdmin() {
 
   view.innerHTML = `
   <section class="panel">
+    <div class="panel-head">
+      <h2>Hivatalos megjelenések</h2>
+      <button class="btn primary small" id="syncReleases">⟳ Megjelenések szinkronizálása</button>
+    </div>
+    <p class="muted">Forrás: <a target="_blank" rel="noopener" href="https://filmforgalmazok.hu/category/megjelenesek/">filmforgalmazok.hu – megjelenések</a>. A gomb letölti a legfrissebb heti táblázatot (minden tervezett premier, hivatalos magyar cím, korhatár, IMDb). A mi listánkon nem szereplő filmek a Premierek oldalon szürkén, „nem vesszük műsorra” jelöléssel látszanak.</p>
+    <div id="syncResult" class="small">${
+      data.releases
+        ? `Utolsó szinkron: <b>${esc(fmtDateTime(data.releases.syncedAt))}</b> · ${esc(data.releases.sourceTitle)} · ${data.releases.count} film`
+        : `<span class="error">Még nem volt szinkronizálva.</span>`
+    }</div>
+  </section>
+
+  <section class="panel">
     <h2>Excel import</h2>
     <p class="muted">Húzd ide a premierlistát (.xlsx). Oszlopok: <i>Műsorhét, Cím, Eredeti cím, Forgalmazó, Műfaj, Megjegyzés</i>. A pirossal jelölt címek kiemeltként érkeznek. Minden munkalapot feldolgoz; a meglévő AI-adatok és kézi javítások megmaradnak. A fájl által lefedett időszakból hiányzó filmek törlődnek.</p>
     <div id="drop" class="drop">
@@ -374,9 +475,11 @@ async function renderAdmin() {
         <select id="adminWeeks" title="Időtáv">${[8, 16, 26, 52].map((n) => `<option value="${n}" ${n === (state.adminWeeks ?? 8) ? "selected" : ""}>${n} hét előre</option>`).join("")}</select>
         <button class="btn small" id="aiMissing">AI: hiányzók kitöltése</button>
         <button class="btn small ghost" id="aiAll">AI: mind újragenerálása (következő 3 hét)</button>
+        <button class="btn small ghost" id="aiPosters" title="AI nélkül, ingyenes: a kész filmek hiányzó plakátjait keresi meg újra">Hiányzó plakátok pótlása</button>
       </div>
     </div>
-    <p class="muted small">Az AI a webet is átnézi, filmenként 1–3 perc. A „Premierek” oldal automatikusan frissül, amíg dolgozik.</p>
+    <p class="muted small">Az AI a webet is átnézi, filmenként 1–3 perc. Amíg dolgozik, csak az állapotsáv frissül; az oldal akkor töltődik újra, amikor minden film elkészült.</p>
+    <div id="aiProgress" class="progress hidden"></div>
     <div class="tablewrap"><table class="admin">
       <thead><tr><th>Hét</th><th>Film</th><th>Forgalmazó</th><th>Kiemelés</th><th>AI</th><th></th></tr></thead>
       <tbody>${rows || `<tr><td colspan="6" class="empty">Nincs film. Importálj egy Excelt.</td></tr>`}</tbody>
@@ -421,7 +524,7 @@ async function renderAdmin() {
   const enrich = async (body, msg) => {
     await api("/api/enrich", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     toast(msg);
-    setTimeout(renderAdmin, 2500);
+    setTimeout(renderAdmin, 2500); // egyszeri frissítés, hogy az állapotsáv megjelenjen
   };
   $("#adminWeeks").onchange = (e) => ((state.adminWeeks = +e.target.value), renderAdmin());
   const w = weekRange();
@@ -460,8 +563,22 @@ async function renderAdmin() {
     distCache = null;
     toast("Belépési adatok mentve");
   };
-  if (data.films.some((f) => f.ai && ["pending", "running"].includes(f.ai.status)))
-    state.pollTimer = setInterval(() => location.hash.startsWith("#/admin") && !view.querySelector("tr.editrow:not(.hidden)") && renderAdmin(), 20000);
+  $("#aiPosters").onclick = () => enrich({ from, to, mode: "posters" }, "Plakátkeresés elindítva; pár perc múlva frissítsd az oldalt");
+  $("#syncReleases").onclick = async (e) => {
+    const b = e.target;
+    b.disabled = true;
+    b.textContent = "Szinkronizálás…";
+    try {
+      const r = await api("/api/sync-releases", { method: "POST" });
+      $("#syncResult").innerHTML = `<div class="ok-box">✔ ${esc(r.sourceTitle)}: ${r.count} film a hivatalos listában, ebből ${r.matched} van a mi műsorlistánkon.</div>`;
+      toast("Megjelenések szinkronizálva");
+    } catch (err) {
+      $("#syncResult").innerHTML = `<div class="error">${esc(err.message)}</div>`;
+    }
+    b.disabled = false;
+    b.textContent = "⟳ Megjelenések szinkronizálása";
+  };
+  watchAi(from, to, () => location.hash.startsWith("#/admin") && !view.querySelector("tr.editrow:not(.hidden)") && renderAdmin(), statusOf(data.films));
 }
 
 // ---------- indulás ----------

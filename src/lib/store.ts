@@ -1,11 +1,11 @@
 import { getStore } from "@netlify/blobs";
+import type { ReleasesDoc } from "./releases.ts";
 
 // Tárolási szerkezet (Netlify Blobs, "premiernaplo" store):
 //   films.json        – az importált filmlista + admin szerkesztések (egy író: admin)
 //   ai/<filmId>       – a film AI-gazdagítása (egy író: enrich háttérfüggvény)
-//   updates.json      – forgalmazói YouTube-frissítések (egy író: check-updates)
+//   releases.json     – a hivatalos heti megjelenések (filmforgalmazok.hu szinkron, admin)
 //   credentials.json  – forgalmazói belépési adatok (admin szerkeszti)
-//   channels.json     – YouTube csatorna ID cache
 
 export interface Film {
   id: string;
@@ -56,19 +56,6 @@ export interface AiResult {
   };
 }
 
-export interface DistUpdate {
-  date: string; // a legfrissebb egyező videó feltöltési ideje
-  title: string;
-  url: string;
-  source: string; // pl. "YouTube – InterCom"
-}
-
-export interface UpdatesDoc {
-  checkedAt: string | null;
-  byFilm: Record<string, DistUpdate | null>;
-  errors: string[];
-}
-
 export function store() {
   return getStore({ name: "premiernaplo", consistency: "strong" });
 }
@@ -91,13 +78,12 @@ export async function saveAi(id: string, v: AiResult): Promise<void> {
   await store().setJSON(`ai/${id}`, v);
 }
 
-export async function loadUpdates(): Promise<UpdatesDoc> {
-  const v = (await store().get("updates.json", { type: "json" })) as UpdatesDoc | null;
-  return v ?? { checkedAt: null, byFilm: {}, errors: [] };
+export async function loadReleases(): Promise<ReleasesDoc | null> {
+  return (await store().get("releases.json", { type: "json" })) as ReleasesDoc | null;
 }
 
-export async function saveUpdates(v: UpdatesDoc): Promise<void> {
-  await store().setJSON("updates.json", v);
+export async function saveReleases(v: ReleasesDoc): Promise<void> {
+  await store().setJSON("releases.json", v);
 }
 
 export type Credentials = Record<string, { lines: string[] }>;

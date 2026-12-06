@@ -1,9 +1,12 @@
 import type { Config, Context } from "@netlify/functions";
 import { requireRole } from "../../src/lib/auth.ts";
-import { loadAi, loadFilms, loadUpdates, saveFilms, type Film } from "../../src/lib/store.ts";
+import { loadAi, loadFilms, loadReleases, saveFilms, type Film } from "../../src/lib/store.ts";
 import { getDistributor } from "../../src/lib/distributors.ts";
+import { matchReleases } from "../../src/lib/releases.ts";
 
-// GET  /api/films?from=YYYY-MM-DD&to=YYYY-MM-DD[&ai=1]  – filmek egy időszakra (AI + frissítés adatokkal)
+// GET  /api/films?from=YYYY-MM-DD&to=YYYY-MM-DD
+//      → a saját (műsorra vett) filmek AI-adatokkal + a hivatalos listából a nem műsorra vett megjelenések
+// GET  /api/films?from=…&to=…&status=1 → csak az AI-feldolgozás állapota (könnyű lekérdezés a frissítéshez)
 // PATCH /api/films/:id (admin) – kiemelés és kézi felülírások
 export default async (req: Request, context: Context) => {
   if (req.method === "PATCH") {
@@ -35,19 +38,39 @@ export default async (req: Request, context: Context) => {
   const u = new URL(req.url);
   const from = u.searchParams.get("from") ?? "0000-00-00";
   const to = u.searchParams.get("to") ?? "9999-99-99";
-  const withAi = u.searchParams.get("ai") !== "0";
-  const [films, updates] = await Promise.all([loadFilms(), loadUpdates()]);
+  const films = await loadFilms();
   const sel = films.filter((f) => f.week >= from && f.week <= to);
-  const ai = withAi ? await Promise.all(sel.map((f) => loadAi(f.id))) : [];
+  const ai = await Promise.all(sel.map((f) => loadAi(f.id)));
+
+  if (u.searchParams.get("status") === "1") {
+    const count = (s: string) => ai.filter((a) => a?.status === s).length;
+    return Response.json({
+      total: sel.length,
+      pending: count("pending"),
+      running: count("running"),
+      done: count("done"),
+      error: count("error"),
+      // ha ez változik, a kliens újrarajzol
+      stamp: ai.map((a) => a?.updatedAt ?? "").join("|"),
+    });
+  }
+
+  const releases = await loadReleases();
+  const matches = releases ? matchReleases(films, releases.rows) : new Map();
+  const used = new Set([...matches.values()].map((r) => r.rid));
+  const others = (releases?.rows ?? [])
+    .filter((r) => r.week >= from && r.week <= to && !used.has(r.rid))
+    .map((r) => ({ ...r, distributorName: getDistributor(r.distributor)?.name ?? r.distributorRaw }));
+
   return Response.json({
     films: sel.map((f, i) => ({
       ...f,
       distributorName: getDistributor(f.distributor)?.name ?? f.distributorRaw,
-      ai: withAi ? ai[i] : undefined,
-      update: updates.byFilm[f.id] ?? null,
+      ai: ai[i],
+      release: matches.get(f.id) ?? null,
     })),
-    updatesCheckedAt: updates.checkedAt,
-    updateErrors: updates.errors,
+    others,
+    releases: releases ? { syncedAt: releases.syncedAt, source: releases.source, sourceTitle: releases.sourceTitle, count: releases.rows.length } : null,
     total: films.length,
   });
 };

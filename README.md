@@ -4,10 +4,10 @@
 
 Belső webapp a mozi heti premierjeinek előre tervezéséhez (social media és marketing csapat).
 
-- **Premierek**: mindig a következő 3 premierhét (csütörtök). Plakát, magyar és eredeti cím, forgalmazó, magyar zsánerek, rövid plot, AI által javasolt kiemelések és posztötletek, forgalmazói anyagok gombjai, „utolsó forgalmazói frissítés” (YouTube RSS alapján, best effort).
+- **Premierek**: mindig a következő 3 premierhét (csütörtök). Plakát, magyar és eredeti cím, forgalmazó, magyar zsánerek, rövid plot, AI által javasolt kiemelések és posztötletek, forgalmazói anyagok gombjai. Egyforma magas, lenyitható sorok. A hivatalos listában szereplő, de nálunk nem műsorra vett filmek szürkén, „AZ ETELE CINEMA NEM VESZI MŰSORRA” jelöléssel.
 - **Onboarding**: a social media onboarding barátságosabb, vizuális változata.
 - **Forgalmazók**: adatlapok, csatornák, letöltési felületek és belépési adatok (csak bejelentkezve).
-- **Admin**: Excel import, kiemelt filmek beállítása, kézi javítások, AI-futtatás, belépési adatok szerkesztése.
+- **Admin**: hivatalos megjelenések szinkronja (filmforgalmazok.hu, Megjelenések kategória, a legfrissebb .xls), Excel import, kiemelt filmek beállítása, kézi javítások, AI-futtatás, belépési adatok szerkesztése.
 
 ## Felépítés
 
@@ -24,6 +24,9 @@ Belső webapp a mozi heti premierjeinek előre tervezéséhez (social media és 
 | `ADMIN_PASSWORD` | admin jelszó |
 | `SESSION_SECRET` | hosszú véletlen szöveg (süti aláírás) |
 | `AI_MODEL` | opcionális, pl. `claude-sonnet-5-5` olcsóbb futáshoz |
+| `TMDB_API_KEY` | opcionális, ingyenes TMDB API-kulcs: megbízhatóbb (magyar) plakátok. Nélküle a TMDB/IMDb oldal og:image képét használja. |
+
+Megjegyzés: a filmforgalmazok.hu .xls olvasásához az `xlsx@0.18.5` npm csomagot használjuk. Ennek ismert sebezhetőségei vannak rosszindulatú fájlokra (prototype pollution, ReDoS); itt csak az admin által indított, ismert forrásból jövő fájlt dolgozza fel.
 
 Jelszócsere után új deploy kell. A `SESSION_SECRET` cseréje mindenkit kiléptet.
 

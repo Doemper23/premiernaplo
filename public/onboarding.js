@@ -95,10 +95,10 @@ export function renderOnboarding(view) {
     <section class="onb-sec">
       <h2><span class="num">6</span> Hogyan használd ezt az appot?</h2>
       <ol class="howto">
-        <li><b>Premierek:</b> mindig a következő 3 premierhét látszik. Nyilakkal léptethetsz előre vagy vissza.</li>
-        <li>Minden filmnél ott a <b>plakát, a magyar és az eredeti cím, a forgalmazó, a zsánerek, egy rövid tartalom</b> és az <b>AI által javasolt kiemelések</b> (alkotók, előzmények, buzz). Az AI-szöveg javaslat: tényt mindig ellenőrizz a forrásokban, mielőtt kimegy.</li>
-        <li><b>Utolsó forgalmazói frissítés:</b> a forgalmazók YouTube csatornáin automatikusan keressük a film legfrissebb videóját. A címek nem mindig egyeznek, ezért mellette mindig ott a gomb a forgalmazói letöltési felülethez.</li>
-        <li>A listát és a kiemeléseket az admin tartja karban az Excel importálásával.</li>
+        <li><b>Premierek:</b> mindig a következő 3 premierhét látszik, nyilakkal léptethetsz előre vagy vissza. Minden sor egyforma magas, kattintásra lenyílik.</li>
+        <li>Lenyitva látod a <b>plakátot, a magyar és az eredeti címet, a forgalmazót, a zsánereket, a rövid tartalmat</b> és az <b>AI által javasolt kiemeléseket</b> (alkotók, előzmények, buzz), valamint a forgalmazói anyagok gombjait. Az AI-szöveg javaslat: a tényeket kiküldés előtt mindig ellenőrizd a forrásokban.</li>
+        <li><b>Szürke sorok:</b> a hivatalos forgalmazói listában (filmforgalmazok.hu) szereplő, de nálunk <b>nem műsorra vett</b> filmek. Ezekről nem kommunikálunk.</li>
+        <li>A listát, a kiemeléseket és a hivatalos megjelenések szinkronját az admin tartja karban.</li>
       </ol>
     </section>
 

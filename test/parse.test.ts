@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { splitTitle, parseWeek, rowsToFilms, mergeFilms, type RawRow } from "../src/lib/parse.ts";
-import { titleMatches } from "../src/lib/updates.ts";
+import { matchReleases, type Release } from "../src/lib/releases.ts";
 
 test("splitTitle: korhatár és megjegyzés leválasztása", () => {
   assert.deepEqual(splitTitle("Disclosure Day (16E) 06.10-től!"), { title: "Disclosure Day", rating: "16E", note: "06.10-től!" });
@@ -43,7 +43,26 @@ test("mergeFilms: újraimport megtartja az id-t és a kézi adatot, áthelyezett
   assert.equal(films[0].featuredOverride, true);
 });
 
-test("titleMatches: egész szavas egyezés", () => {
-  assert.ok(titleMatches("DŰNE – HARMADIK RÉSZ | Hivatalos előzetes", "Dűne – Harmadik rész"));
-  assert.ok(!titleMatches("Tonya története", "Tony"));
+const rel = (p: Partial<Release>): Release => ({
+  rid: Math.random().toString(36).slice(2), week: "2026-12-10", titleOrig: "", titleHu: null, rating: null, note: null,
+  distributorRaw: null, distributor: null, genres: null, imdb: null, ...p,
+});
+
+test("matchReleases: pontos cím, címkezdet azonos héten, és nem műsorra vett film", () => {
+  const films = rowsToFilms([
+    row({ week: "2026-12-10", b: "Zero A.D.", c: "Zero A.D.", d: "Forum" }),
+    row({ week: "2026-12-17", b: "Dune: Part Three (12E)", c: "Dűne – Harmadik rész", d: "InterCom" }),
+  ]);
+  const { films: merged } = mergeFilms([], films);
+  const releases = [
+    rel({ titleOrig: "Zero A.D.: The Birth of the Christ", titleHu: "A nulladik év: Krisztus születése" }),
+    rel({ titleOrig: "Dune (Re-Release)", titleHu: "Dűne" }),
+    rel({ week: "2026-12-17", titleOrig: "Dune: Part Three", titleHu: "Dűne – Harmadik rész" }),
+  ];
+  const m = matchReleases(merged, releases);
+  const zero = merged.find((f) => f.titleHu === "Zero A.D.")!;
+  const dune = merged.find((f) => f.titleEn.startsWith("Dune"))!;
+  assert.equal(m.get(zero.id)?.titleOrig, "Zero A.D.: The Birth of the Christ");
+  assert.equal(m.get(dune.id)?.titleOrig, "Dune: Part Three");
+  assert.equal(m.size, 2); // a "Dune (Re-Release)" nem a mi filmünk
 });

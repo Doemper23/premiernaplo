@@ -1,10 +1,12 @@
 import type { Config } from "@netlify/functions";
 import { requireRole } from "../../src/lib/auth.ts";
-import { enrichFilm } from "../../src/lib/enrich.ts";
-import { loadAi, loadFilms, saveAi, type Film } from "../../src/lib/store.ts";
+import { enrichFilm, findPoster } from "../../src/lib/enrich.ts";
+import { matchReleases } from "../../src/lib/releases.ts";
+import { loadAi, loadFilms, loadReleases, saveAi, type Film } from "../../src/lib/store.ts";
 
 // Háttérfüggvény (max. 15 perc). POST /api/enrich (admin)
-// body: { ids?: string[] } vagy { from, to, mode: "missing" | "all" }
+// body: { ids?: string[] } vagy { from, to, mode: "missing" | "all" | "posters" }
+// "posters": AI nélkül, csak a hiányzó plakátokat keresi meg újra (gyors, nincs AI-költség)
 // Az eredmények az ai/<id> kulcsokra kerülnek; a felület ezeket olvassa vissza.
 const MAX_FILMS = 24;
 const CONCURRENCY = 3;
@@ -14,6 +16,21 @@ export default async (req: Request) => {
   if (deny) return;
   const body = (await req.json().catch(() => ({}))) as { ids?: string[]; from?: string; to?: string; mode?: string };
   const films = await loadFilms();
+  const releases = await loadReleases();
+  const matches = releases ? matchReleases(films, releases.rows) : new Map();
+
+  if (body.mode === "posters") {
+    const inRange = films.filter((f) => f.week >= (body.from ?? "") && f.week <= (body.to ?? "9999") && !f.manual?.posterUrl);
+    for (const f of inRange) {
+      const ai = await loadAi(f.id);
+      if (ai?.status !== "done" || !ai.data || ai.data.poster_url) continue;
+      const r = matches.get(f.id) ?? null;
+      const poster = await findPoster({ imdb: r?.imdb ?? ai.data.imdb_url, tmdbUrl: ai.data.tmdb_url, aiPoster: null });
+      if (poster) await saveAi(f.id, { ...ai, data: { ...ai.data, poster_url: poster } });
+    }
+    return;
+  }
+
   let targets: Film[];
   if (Array.isArray(body.ids) && body.ids.length) {
     targets = films.filter((f) => body.ids!.includes(f.id));
@@ -41,7 +58,7 @@ export default async (req: Request) => {
       const prev = await loadAi(f.id);
       await saveAi(f.id, { ...(prev ?? {}), status: "running", updatedAt: now() });
       try {
-        await saveAi(f.id, await enrichFilm(f));
+        await saveAi(f.id, await enrichFilm(f, matches.get(f.id) ?? null));
       } catch (e) {
         console.error("enrich failed", f.id, f.titleEn, e);
         await saveAi(f.id, { ...(prev ?? {}), status: "error", updatedAt: now(), error: String((e as Error).message ?? e).slice(0, 500) });

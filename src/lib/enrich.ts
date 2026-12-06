@@ -2,6 +2,7 @@
 // magyar adatait és a social/marketing csapatnak javasolt kiemeléseket.
 import Anthropic from "@anthropic-ai/sdk";
 import type { AiResult, Film } from "./store.ts";
+import { imdbId, type Release } from "./releases.ts";
 import { getDistributor } from "./distributors.ts";
 
 const DEFAULT_MODEL = "claude-opus-5-5";
@@ -21,7 +22,7 @@ Szabályok:
 - A plot legyen spoilermentes, 2–3 mondat.
 - A "highlights" 3–6 rövid, konkrét pont arról, mit érdemes kiemelni: rendező és korábbi ismert filmjei, főszereplők, alapanyag (könyv, játék, igaz történet), franchise / előzmények / folytatás, díjak és fesztiválok, kritikai fogadtatás, online buzz (pl. előzetes megtekintések, trendek), zene, különleges technológia (IMAX, 3D).
 - A "talking_points" 2–4 social media posztötlet vagy kommunikációs szög (pl. "Nézd meg Tom Cruise-t, ahogy még soha nem láttad"). Ne használj külföldi plakátot vagy saját kreatívot javasló ötletet: a hivatalos anyagokat kizárólag a magyar forgalmazó adja.
-- Plakáthoz: keresd meg a film themoviedb.org oldalát (https://www.themoviedb.org/movie/<id>-<slug>), és add vissza a tmdb_url mezőben. Ha a magyar plakát közvetlen kép-URL-jét (image.tmdb.org) is megtalálod, add meg a poster_url mezőben.
+- Plakáthoz: keresd meg a film themoviedb.org oldalát (https://www.themoviedb.org/movie/<id>-<slug>), és add vissza a tmdb_url mezőben. Ha a magyar plakát közvetlen kép-URL-jét (image.tmdb.org vagy media.themoviedb.org) is megtalálod, add meg a poster_url mezőben.
 
 A válaszod legvégén pontosan egy \`\`\`json kódblokk legyen ezzel a szerkezettel (a kulcsok kötelezőek, ismeretlen értéknél null vagy üres lista):
 {
@@ -42,10 +43,13 @@ A válaszod legvégén pontosan egy \`\`\`json kódblokk legyen ezzel a szerkeze
 }
 A "why_important" 1–2 mondat: miért fontos ez a film a mozi számára (várható közönség, franchise, buzz). Az "audience" egy rövid célcsoport-leírás.`;
 
-function userPrompt(f: Film): string {
+function userPrompt(f: Film, r: Release | null): string {
   const dist = getDistributor(f.distributor);
   return [
     `Film adatai a belső táblázatból:`,
+    r?.imdb ? `- IMDb (hivatalos forgalmazói listából, megbízható azonosító): ${r.imdb}` : "",
+    r?.titleHu ? `- Hivatalos magyar cím (forgalmazói lista): ${r.titleHu}` : "",
+    r?.titleOrig ? `- Hivatalos eredeti cím (forgalmazói lista): ${r.titleOrig}` : "",
     `- Magyar cím (lehet pontatlan): ${f.titleHu}`,
     `- Eredeti / angol cím (lehet pontatlan): ${f.titleEn}`,
     f.titles.length > 1 ? `- A táblázatban szereplő címváltozatok: ${f.titles.join(" / ")}` : "",
@@ -78,8 +82,8 @@ const url = (v: unknown) => {
 
 type Tools = Anthropic.Messages.ToolUnion[];
 
-async function runClaude(client: Anthropic, f: Film, tools: Tools): Promise<string> {
-  const messages: Anthropic.MessageParam[] = [{ role: "user", content: userPrompt(f) }];
+async function runClaude(client: Anthropic, f: Film, r: Release | null, tools: Tools): Promise<string> {
+  const messages: Anthropic.MessageParam[] = [{ role: "user", content: userPrompt(f, r) }];
   for (let i = 0; i < 6; i++) {
     const res = await client.messages.create({
       model: model(),
@@ -104,22 +108,83 @@ async function runClaude(client: Anthropic, f: Film, tools: Tools): Promise<stri
   throw new Error("Túl sok pause_turn kör.");
 }
 
-/** A TMDB oldal og:image metaadatából kinyeri a (lehetőleg magyar) plakátot. */
-export async function posterFromTmdb(tmdbUrl: string | null): Promise<string | null> {
-  if (!tmdbUrl || !/themoviedb\.org\/(movie|tv)\/\d+/.test(tmdbUrl)) return null;
+const UA = {
+  "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+  "accept-language": "hu-HU,hu;q=0.9,en;q=0.8",
+};
+
+function env(name: string): string | undefined {
+  return (globalThis as any).Netlify?.env?.get(name) || process.env[name] || undefined;
+}
+
+/** TMDB kép-URL normalizálása w500-as méretre (image.tmdb.org és media.themoviedb.org is). */
+function tmdbImage(u: string): string | null {
+  const m = u.match(/^https?:\/\/(?:image\.tmdb\.org|media\.themoviedb\.org)\/t\/p\/[^/]+\/([\w-]+\.(?:jpg|jpeg|png|webp))/i);
+  return m ? `https://image.tmdb.org/t/p/w500/${m[1]}` : null;
+}
+
+function ogImage(html: string): string | null {
+  const m =
+    html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i) ||
+    html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i);
+  return m ? m[1].replace(/&amp;/g, "&") : null;
+}
+
+async function getText(url: string): Promise<string | null> {
   try {
-    const u = new URL(tmdbUrl);
-    u.searchParams.set("language", "hu-HU");
-    const html = await (await fetch(u, { headers: { "accept-language": "hu-HU,hu;q=0.9" } })).text();
-    const m = html.match(/<meta[^>]+property="og:image"[^>]+content="([^"]+)"/i);
-    if (m && /image\.tmdb\.org/.test(m[1])) return m[1].replace(/\/t\/p\/[^/]+\//, "/t/p/w500/");
+    const r = await fetch(url, { headers: UA, signal: AbortSignal.timeout(12000) });
+    return r.ok ? await r.text() : null;
   } catch {
-    /* plakát nélkül is mehet tovább */
+    return null;
   }
+}
+
+/** Csak olyan URL-t fogadunk el, ami ténylegesen képet ad vissza. */
+async function isImage(url: string): Promise<boolean> {
+  try {
+    const r = await fetch(url, { headers: UA, signal: AbortSignal.timeout(10000) });
+    const ok = r.ok && (r.headers.get("content-type") ?? "").startsWith("image/");
+    await r.body?.cancel();
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+/** Plakátjelöltek sorrendben: TMDB API (ha van kulcs) → TMDB oldal → IMDb oldal → az AI által talált URL. */
+export async function findPoster(opts: { imdb: string | null; tmdbUrl: string | null; aiPoster: string | null }): Promise<string | null> {
+  const candidates: string[] = [];
+  const key = env("TMDB_API_KEY");
+  const tt = imdbId(opts.imdb);
+  if (key && tt) {
+    try {
+      const r = await fetch(`https://api.themoviedb.org/3/find/${tt}?external_source=imdb_id&language=hu-HU&api_key=${key}`);
+      const j: any = r.ok ? await r.json() : null;
+      const p = j?.movie_results?.[0]?.poster_path;
+      if (p) candidates.push(`https://image.tmdb.org/t/p/w500${p}`);
+    } catch {
+      /* tovább a következő forrásra */
+    }
+  }
+  if (opts.tmdbUrl && /themoviedb\.org\/(movie|tv)\/\d+/.test(opts.tmdbUrl)) {
+    const u = new URL(opts.tmdbUrl);
+    u.searchParams.set("language", "hu-HU");
+    const html = await getText(u.toString());
+    const og = html && ogImage(html);
+    const img = og && tmdbImage(og);
+    if (img) candidates.push(img);
+  }
+  if (tt) {
+    const html = await getText(`https://www.imdb.com/title/${tt}/`);
+    const og = html && ogImage(html);
+    if (og && /^https:\/\/m\.media-amazon\.com\//.test(og)) candidates.push(og.replace(/\._V1_.*\.(jpg|png)$/i, "._V1_SX500.$1"));
+  }
+  if (opts.aiPoster) candidates.push(tmdbImage(opts.aiPoster) ?? opts.aiPoster);
+  for (const c of [...new Set(candidates)]) if (await isImage(c)) return c;
   return null;
 }
 
-export async function enrichFilm(f: Film): Promise<AiResult> {
+export async function enrichFilm(f: Film, release: Release | null = null): Promise<AiResult> {
   const client = new Anthropic();
   const full: Tools = [
     { type: "web_search_20260318", name: "web_search", max_uses: 6 } as any,
@@ -127,10 +192,10 @@ export async function enrichFilm(f: Film): Promise<AiResult> {
   ];
   let text: string;
   try {
-    text = await runClaude(client, f, full);
+    text = await runClaude(client, f, release, full);
   } catch (e) {
     // ha a gateway nem engedi a web_fetch eszközt, csak kereséssel próbáljuk újra
-    if (e instanceof Anthropic.BadRequestError) text = await runClaude(client, f, [full[0]]);
+    if (e instanceof Anthropic.BadRequestError) text = await runClaude(client, f, release, [full[0]]);
     else throw e;
   }
   const j = extractJson(text);
@@ -150,7 +215,7 @@ export async function enrichFilm(f: Film): Promise<AiResult> {
     poster_url: url(j.poster_url),
     sources: arr(j.sources).filter((s) => /^https?:\/\//.test(s)).slice(0, 12),
   };
-  const tmdbPoster = await posterFromTmdb(data.tmdb_url);
-  if (tmdbPoster) data.poster_url = tmdbPoster;
+  if (!data.imdb_url && release?.imdb) data.imdb_url = release.imdb;
+  data.poster_url = await findPoster({ imdb: release?.imdb ?? data.imdb_url, tmdbUrl: data.tmdb_url, aiPoster: data.poster_url });
   return { status: "done", updatedAt: new Date().toISOString(), model: model(), data };
 }
