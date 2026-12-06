@@ -20,7 +20,7 @@ export default async (req: Request) => {
   const matches = releases ? matchReleases(films, releases.rows) : new Map();
 
   if (body.mode === "posters") {
-    const inRange = films.filter((f) => f.week >= (body.from ?? "") && f.week <= (body.to ?? "9999") && !f.manual?.posterUrl);
+    const inRange = films.filter((f) => f.week >= (body.from ?? "") && f.week <= (body.to ?? "9999") && !f.manual?.posterUrl && !f.excluded);
     for (const f of inRange) {
       const ai = await loadAi(f.id);
       if (ai?.status !== "done" || !ai.data || ai.data.poster_url) continue;
@@ -35,7 +35,7 @@ export default async (req: Request) => {
   if (Array.isArray(body.ids) && body.ids.length) {
     targets = films.filter((f) => body.ids!.includes(f.id));
   } else {
-    const inRange = films.filter((f) => f.week >= (body.from ?? "") && f.week <= (body.to ?? "9999"));
+    const inRange = films.filter((f) => f.week >= (body.from ?? "") && f.week <= (body.to ?? "9999") && !f.excluded);
     if (body.mode === "all") targets = inRange;
     else {
       const states = await Promise.all(inRange.map((f) => loadAi(f.id)));

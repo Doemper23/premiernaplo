@@ -17,6 +17,7 @@ export default async (req: Request, context: Context) => {
     const films = await loadFilms();
     const f = films.find((x) => x.id === id);
     if (!f) return Response.json({ error: "Nincs ilyen film" }, { status: 404 });
+    if ("excluded" in body) f.excluded = !!(body as any).excluded;
     if ("featuredOverride" in body) f.featuredOverride = body.featuredOverride === null ? null : !!body.featuredOverride;
     if (body.manual && typeof body.manual === "object") {
       const m: Record<string, string> = { ...(f.manual ?? {}) };
@@ -39,7 +40,8 @@ export default async (req: Request, context: Context) => {
   const from = u.searchParams.get("from") ?? "0000-00-00";
   const to = u.searchParams.get("to") ?? "9999-99-99";
   const films = await loadFilms();
-  const sel = films.filter((f) => f.week >= from && f.week <= to);
+  const all = u.searchParams.get("all") === "1"; // admin: a kizárt (nem műsorra vett) filmek is
+  const sel = films.filter((f) => f.week >= from && f.week <= to && (all || !f.excluded));
   const ai = await Promise.all(sel.map((f) => loadAi(f.id)));
 
   if (u.searchParams.get("status") === "1") {
@@ -57,7 +59,8 @@ export default async (req: Request, context: Context) => {
 
   const releases = await loadReleases();
   const matches = releases ? matchReleases(films, releases.rows) : new Map();
-  const used = new Set([...matches.values()].map((r) => r.rid));
+  // a kizárt filmek megjelenése is a „nem műsorra vett” sorok közé kerül
+  const used = new Set([...matches].filter(([fid]) => !films.find((f) => f.id === fid)?.excluded).map(([, r]) => r.rid));
   const others = (releases?.rows ?? [])
     .filter((r) => r.week >= from && r.week <= to && !used.has(r.rid))
     .map((r) => ({ ...r, distributorName: getDistributor(r.distributor)?.name ?? r.distributorRaw }));

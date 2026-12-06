@@ -31,6 +31,8 @@ export interface Film {
   };
   sheet: string;
   importedAt: string;
+  rid?: string | null; // ha a hivatalos listából vettük fel (Admin → Játsszuk), a megjelenés azonosítója
+  excluded?: boolean; // admin jelölte: az ETELE Cinema nem veszi műsorra
 }
 
 export interface AiResult {

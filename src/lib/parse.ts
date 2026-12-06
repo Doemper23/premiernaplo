@@ -160,7 +160,7 @@ export function normTitle(s: string): string {
     .trim();
 }
 
-function filmId(week: string, title: string): string {
+export function filmId(week: string, title: string): string {
   return createHash("sha1").update(`${week}|${normTitle(title)}`).digest("hex").slice(0, 12);
 }
 
@@ -288,7 +288,8 @@ export function mergeFilms(existing: Film[], parsed: Parsed[], now = new Date())
   }
   for (const e of existing) {
     if (used.has(e.id)) continue;
-    if (range && e.week >= range[0] && e.week <= range[1]) {
+    // a hivatalos listából kézzel felvett filmeket az Excel-import nem törli
+    if (range && e.week >= range[0] && e.week <= range[1] && !e.rid) {
       summary.removed++;
       summary.removedTitles.push(`${e.week} – ${e.titleHu}`);
     } else {

@@ -393,12 +393,93 @@ async function renderPremieres() {
 }
 
 // ---------- Admin ----------
+function relRow(r) {
+  const origin = r.origin === "excel" ? "saját Excel" : r.origin === "manual" ? "itt felvéve" : "";
+  return `<tr data-rid="${esc(r.rid)}" class="${r.played ? "played" : "notplayed-row"}" data-q="${esc(
+    [r.titleHu, r.titleOrig, r.distributorName].join(" ").toLowerCase(),
+  )}">
+    <td class="nowrap">${esc(fmtShort(r.week))}</td>
+    <td><b>${esc(r.titleHu ?? r.titleOrig)}</b>${r.titleHu && r.titleHu !== r.titleOrig ? `<br><span class="muted small">${esc(r.titleOrig)}</span>` : ""}${
+      r.note ? ` <span class="pill">${esc(r.note)}</span>` : ""
+    }</td>
+    <td>${esc(r.distributorName ?? "")}</td>
+    <td class="nowrap">${esc(r.rating ?? "")}</td>
+    <td class="chk"><input type="checkbox" class="rplay" ${r.played ? "checked" : ""} aria-label="Játsszuk"/></td>
+    <td class="chk"><input type="checkbox" class="rfeat" ${r.featured ? "checked" : ""} ${r.played ? "" : "disabled"} aria-label="Kiemelt"/></td>
+    <td class="muted small nowrap">${esc(origin)}</td>
+  </tr>`;
+}
+
+function releasesTable(rel) {
+  const played = rel.rows.filter((r) => r.played).length;
+  const ownOnly = rel.ownOnly.filter((f) => !f.excluded);
+  return `
+    <div class="reltools">
+      <input type="search" id="relSearch" placeholder="Keresés címre, forgalmazóra…"/>
+      <label class="switch"><input type="checkbox" id="relOnlyPlayed"/> Csak a műsorra vettek</label>
+      <span class="muted small" id="relCount">${rel.rows.length} megjelenés, ebből ${played} műsoron</span>
+    </div>
+    <div class="tablewrap relwrap"><table class="admin rel">
+      <thead><tr><th>Hét</th><th>Film</th><th>Forgalmazó</th><th>Korhatár</th><th>Játsszuk</th><th>Kiemelt</th><th></th></tr></thead>
+      <tbody>${rel.rows.map(relRow).join("") || `<tr><td colspan="7" class="empty">Ebben az időszakban nincs megjelenés.</td></tr>`}</tbody>
+    </table></div>
+    ${
+      ownOnly.length
+        ? `<details class="ownonly"><summary>${ownOnly.length} film a saját listánkon, ami a hivatalos listában nem szerepel (vagy más címmel)</summary><ul>${ownOnly
+            .map((f) => `<li>${esc(fmtShort(f.week))} – ${esc(f.titleHu)}${f.titleEn && f.titleEn !== f.titleHu ? ` <span class="muted">(${esc(f.titleEn)})</span>` : ""}</li>`)
+            .join("")}</ul><p class="muted small">Ezek műsoron maradnak; ha valamelyiket nem játsszátok, a lenti „Filmek és kiemelések” táblában szerkeszd vagy töröld az Excelből.</p></details>`
+        : ""
+    }`;
+}
+
+function bindReleases(root) {
+  const table = root.querySelector("table.rel");
+  if (!table) return;
+  const filter = () => {
+    const q = $("#relSearch").value.trim().toLowerCase();
+    const only = $("#relOnlyPlayed").checked;
+    table.querySelectorAll("tbody tr[data-rid]").forEach((tr) => {
+      tr.hidden = (q && !tr.dataset.q.includes(q)) || (only && !tr.querySelector(".rplay").checked);
+    });
+  };
+  $("#relSearch").oninput = filter;
+  $("#relOnlyPlayed").onchange = filter;
+  const patch = async (tr, body, input) => {
+    tr.classList.add("busy");
+    try {
+      const r = await api(`/api/releases/${tr.dataset.rid}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+      tr.outerHTML = relRow(r.row);
+      bindReleases(root);
+      filter();
+      toast(r.aiStarted ? "Felvéve a műsorra, az AI elindult" : "Mentve");
+    } catch (e) {
+      input.checked = !input.checked;
+      tr.classList.remove("busy");
+      toast(e.message);
+    }
+  };
+  table.querySelectorAll("tr[data-rid]").forEach((tr) => {
+    const play = tr.querySelector(".rplay");
+    const feat = tr.querySelector(".rfeat");
+    play.onchange = () => {
+      if (!play.checked && tr.querySelector("td:last-child").textContent.includes("itt felvéve") && !confirm("A kézzel felvett film (és AI-adatai) lekerül a listáról. Folytatod?"))
+        return (play.checked = true);
+      patch(tr, { played: play.checked }, play);
+    };
+    feat.onchange = () => patch(tr, { featured: feat.checked }, feat);
+  });
+}
+
 async function renderAdmin() {
   const today = todayBp();
   const from = addDays(nextThursday(today), -7);
   const to = addDays(nextThursday(today), 7 * (state.adminWeeks ?? 8));
   view.innerHTML = `<div class="loading">Betöltés…</div>`;
-  const [data, dists] = await Promise.all([api(`/api/films?from=${from}&to=${to}`), api("/api/distributors")]);
+  const [data, dists, rel] = await Promise.all([
+    api(`/api/films?from=${from}&to=${to}&all=1`),
+    api("/api/distributors"),
+    api(`/api/releases?from=${from}&to=${to}`).catch(() => null),
+  ]);
 
   const rows = data.films
     .map((f) => {
@@ -407,7 +488,7 @@ async function renderAdmin() {
       const st = f.ai?.status ?? "—";
       return `<tr data-id="${esc(f.id)}">
         <td class="nowrap">${esc(fmtShort(f.week))}</td>
-        <td><b>${esc(v.titleHu)}</b>${v.titleEn !== v.titleHu ? `<br><span class="muted small">${esc(v.titleEn)}</span>` : ""}</td>
+        <td><b>${esc(v.titleHu)}</b>${f.excluded ? ` <span class="pill np">nem játsszuk</span>` : ""}${v.titleEn !== v.titleHu ? `<br><span class="muted small">${esc(v.titleEn)}</span>` : ""}</td>
         <td>${esc(f.distributorName ?? "")}</td>
         <td>
           <select class="feat">
@@ -446,15 +527,18 @@ async function renderAdmin() {
   view.innerHTML = `
   <section class="panel">
     <div class="panel-head">
-      <h2>Hivatalos megjelenések</h2>
+      <h2>Hivatalos megjelenések <span class="muted small">(${esc(fmtShort(from))} – ${esc(fmtShort(to))})</span></h2>
       <button class="btn primary small" id="syncReleases">⟳ Megjelenések szinkronizálása</button>
     </div>
-    <p class="muted">Forrás: <a target="_blank" rel="noopener" href="https://filmforgalmazok.hu/category/megjelenesek/">filmforgalmazok.hu – megjelenések</a>. A gomb letölti a legfrissebb heti táblázatot (minden tervezett premier, hivatalos magyar cím, korhatár, IMDb). A mi listánkon nem szereplő filmek a Premierek oldalon szürkén, „nem vesszük műsorra” jelöléssel látszanak.</p>
+    <p class="muted">Forrás: <a target="_blank" rel="noopener" href="https://filmforgalmazok.hu/category/megjelenesek/">filmforgalmazok.hu – megjelenések</a>.
+    A <b>Játsszuk</b> pipa dönti el, hogy a film az ETELE Cinema műsoros filmjeként jelenik-e meg a Premierek oldalon (a többi szürkén, „nem veszi műsorra” jelöléssel).
+    Új film bepipálásakor az AI automatikusan összegyűjti az adatait. A <b>Kiemelt</b> pipa csak műsorra vett filmnél állítható. Az időtávot lent, a „hét előre” választóval módosíthatod.</p>
     <div id="syncResult" class="small">${
       data.releases
         ? `Utolsó szinkron: <b>${esc(fmtDateTime(data.releases.syncedAt))}</b> · ${esc(data.releases.sourceTitle)} · ${data.releases.count} film`
         : `<span class="error">Még nem volt szinkronizálva.</span>`
     }</div>
+    ${rel ? releasesTable(rel) : ""}
   </section>
 
   <section class="panel">
@@ -572,12 +656,14 @@ async function renderAdmin() {
       const r = await api("/api/sync-releases", { method: "POST" });
       $("#syncResult").innerHTML = `<div class="ok-box">✔ ${esc(r.sourceTitle)}: ${r.count} film a hivatalos listában, ebből ${r.matched} van a mi műsorlistánkon.</div>`;
       toast("Megjelenések szinkronizálva");
+      setTimeout(renderAdmin, 1200);
     } catch (err) {
       $("#syncResult").innerHTML = `<div class="error">${esc(err.message)}</div>`;
     }
     b.disabled = false;
     b.textContent = "⟳ Megjelenések szinkronizálása";
   };
+  bindReleases(view);
   watchAi(from, to, () => location.hash.startsWith("#/admin") && !view.querySelector("tr.editrow:not(.hidden)") && renderAdmin(), statusOf(data.films));
 }
 

@@ -260,3 +260,19 @@ table.admin select { width: auto; }
   main { padding: 1rem; }
   .editgrid { grid-template-columns: 1fr; }
 }
+
+/* Admin: hivatalos megjelenések táblázat */
+.reltools { display: flex; flex-wrap: wrap; gap: 0.6rem 1rem; align-items: center; margin: 0.9rem 0 0.4rem; }
+.reltools input[type="search"] { flex: 1 1 240px; max-width: 360px; }
+table.rel { margin-top: 0.3rem; }
+table.rel td.chk, table.rel th:nth-child(5), table.rel th:nth-child(6) { text-align: center; width: 5.5rem; }
+table.rel td.chk input { width: 1.2rem; height: 1.2rem; accent-color: var(--accent, #e5484d); cursor: pointer; }
+table.rel td.chk input:disabled { opacity: 0.3; cursor: not-allowed; }
+table.rel tr.notplayed-row td { color: var(--muted); }
+table.rel tr.notplayed-row b { font-weight: 500; }
+table.rel tr.played td:first-child { box-shadow: inset 3px 0 0 var(--accent, #e5484d); }
+table.rel tr.busy { opacity: 0.5; pointer-events: none; }
+details.ownonly { margin-top: 0.8rem; font-size: 0.9rem; }
+details.ownonly summary { cursor: pointer; color: var(--muted); }
+.relwrap { max-height: 70vh; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+.relwrap thead th { position: sticky; top: 0; background: var(--panel2); z-index: 1; }

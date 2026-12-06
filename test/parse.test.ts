@@ -66,3 +66,11 @@ test("matchReleases: pontos cím, címkezdet azonos héten, és nem műsorra vet
   assert.equal(m.get(dune.id)?.titleOrig, "Dune: Part Three");
   assert.equal(m.size, 2); // a "Dune (Re-Release)" nem a mi filmünk
 });
+
+test("hivatalos listából felvett film: rid szerinti párosítás, az Excel-import nem törli", () => {
+  const rel: Release = { rid: "r1", week: "2026-12-24", titleOrig: "Family Quiz", titleHu: "Családi kvíz", rating: null, note: null, distributorRaw: "Cirko", distributor: null, genres: null, imdb: null };
+  const manual = { id: "m1", week: "2026-12-24", titles: ["Más cím"], titleHu: "Más cím", titleEn: "Other", rating: null, distributorRaw: null, distributor: null, genresRaw: null, note: null, titleNote: null, featuredExcel: false, featuredOverride: null, manual: {}, sheet: "Hivatalos lista", importedAt: "", rid: "r1" };
+  assert.equal(matchReleases([manual], [rel]).get("m1")?.rid, "r1");
+  const { films } = mergeFilms([manual], rowsToFilms([row({ week: "2026-12-24", b: "Jumanji: Open World", d: "InterCom" })]));
+  assert.ok(films.some((f) => f.id === "m1"));
+});

@@ -143,6 +143,11 @@ function score(f: Film, r: Release, extra: (string | null | undefined)[]): numbe
 /** filmId → a hozzá tartozó hivatalos megjelenés. Minden megjelenés legfeljebb egy filmhez tartozik. */
 export function matchReleases(films: Film[], releases: Release[], aiTitles: Record<string, (string | null)[]> = {}): Map<string, Release> {
   const pairs: { f: Film; r: Release; s: number; d: number }[] = [];
+  // a hivatalos listából felvett filmek a saját megjelenésükhöz tartoznak
+  for (const f of films) {
+    const r = f.rid ? releases.find((x) => x.rid === f.rid) : undefined;
+    if (r) pairs.push({ f, r, s: 9, d: 0 });
+  }
   for (const f of films)
     for (const r of releases) {
       const s = score(f, r, aiTitles[f.id] ?? []);
