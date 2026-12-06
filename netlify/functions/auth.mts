@@ -6,8 +6,10 @@ export default async (req: Request) => {
   if (path === "/api/me") return Response.json({ role: getRole(req) });
   if (path === "/api/logout") return Response.json({ ok: true }, { headers: { "set-cookie": clearCookie() } });
   if (req.method !== "POST") return new Response("Method not allowed", { status: 405 });
-  const { password } = (await req.json().catch(() => ({}))) as { password?: string };
-  const role = checkPassword(String(password ?? ""));
+  const { password, scope } = (await req.json().catch(() => ({}))) as { password?: string; scope?: string };
+  let role = checkPassword(String(password ?? ""));
+  // az admin felület (/admin) külön belépése csak az admin jelszót fogadja el
+  if (scope === "admin" && role !== "admin") role = null;
   if (!role) {
     await new Promise((r) => setTimeout(r, 800)); // lassítja a próbálgatást
     return Response.json({ error: "Hibás jelszó" }, { status: 401 });

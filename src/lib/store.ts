@@ -6,6 +6,7 @@ import type { ReleasesDoc } from "./releases.ts";
 //   ai/<filmId>       – a film AI-gazdagítása (egy író: enrich háttérfüggvény)
 //   releases.json     – a hivatalos heti megjelenések (filmforgalmazok.hu szinkron, admin)
 //   credentials.json  – forgalmazói belépési adatok (admin szerkeszti)
+//   onboarding.json   – az admin által szerkesztett onboarding tartalom (HTML); ha nincs, a beépített alapváltozat látszik
 
 export interface Film {
   id: string;
@@ -86,6 +87,20 @@ export async function loadReleases(): Promise<ReleasesDoc | null> {
 
 export async function saveReleases(v: ReleasesDoc): Promise<void> {
   await store().setJSON("releases.json", v);
+}
+
+export interface OnboardingDoc {
+  html: string;
+  updatedAt: string;
+}
+
+export async function loadOnboarding(): Promise<OnboardingDoc | null> {
+  return (await store().get("onboarding.json", { type: "json" })) as OnboardingDoc | null;
+}
+
+export async function saveOnboarding(v: OnboardingDoc | null): Promise<void> {
+  if (v) await store().setJSON("onboarding.json", v);
+  else await store().delete("onboarding.json");
 }
 
 export type Credentials = Record<string, { lines: string[] }>;

@@ -1,5 +1,4 @@
-// Az Excel ("Premierek és social megjelenések") feldolgozása és összefésülése a meglévő listával.
-import ExcelJS from "exceljs";
+// Címek, hetek feldolgozása és a filmlista összefésülése (a korábbi Excel-importból örökölt logika, a tesztek is használják).
 import { createHash } from "node:crypto";
 import type { Film } from "./store.ts";
 import { matchDistributor, normalizeKey } from "./distributors.ts";
@@ -15,24 +14,6 @@ export interface RawRow {
   red: boolean;
 }
 
-const RED = new Set(["FFFF0000", "FF0000", "FFE06666", "FFCC0000", "FFC00000"]);
-
-function cellText(v: unknown): string {
-  if (v == null) return "";
-  if (typeof v === "object") {
-    const o = v as any;
-    if (o.richText) return o.richText.map((r: any) => r.text).join("");
-    if (o.text) return String(o.text);
-    if (o.result != null) return String(o.result);
-    if (v instanceof Date) return v.toISOString().slice(0, 10);
-  }
-  return String(v).trim();
-}
-
-function isRed(cell: ExcelJS.Cell): boolean {
-  const argb = (cell.font?.color as any)?.argb;
-  return typeof argb === "string" && RED.has(argb.toUpperCase());
-}
 
 export function toYmd(d: Date): string {
   return d.toISOString().slice(0, 10);
@@ -105,52 +86,6 @@ function huScore(s: string): number {
   return n;
 }
 
-export async function readWorkbook(buf: ArrayBuffer | Buffer): Promise<RawRow[]> {
-  const wb = new ExcelJS.Workbook();
-  await wb.xlsx.load(buf as any);
-  const rows: RawRow[] = [];
-  wb.eachSheet((ws) => {
-    // fejléc megkeresése az első 5 sorban
-    let header = 1;
-    const cols: Record<string, number> = { week: 1, b: 2, c: 3, d: 4, e: 5, f: 6 };
-    for (let r = 1; r <= 5; r++) {
-      const vals = (ws.getRow(r).values as unknown[]).map((v) => normalizeKey(cellText(v)));
-      const idx = (re: RegExp) => vals.findIndex((v) => re.test(v));
-      if (idx(/^musorhet/) > 0) {
-        header = r;
-        cols.week = idx(/^musorhet/);
-        if (idx(/^cim$/) > 0) cols.b = idx(/^cim$/);
-        if (idx(/^eredeti cim/) > 0) cols.c = idx(/^eredeti cim/);
-        if (idx(/^forgalmazo/) > 0) cols.d = idx(/^forgalmazo/);
-        if (idx(/^mufaj/) > 0) cols.e = idx(/^mufaj/);
-        if (idx(/^megjegyzes/) > 0) cols.f = idx(/^megjegyzes/);
-        break;
-      }
-    }
-    let week: string | null = null;
-    ws.eachRow((row, rn) => {
-      if (rn <= header) return;
-      const wv = row.getCell(cols.week).value;
-      if (wv != null && cellText(wv) !== "") week = parseWeek(wv);
-      const bCell = row.getCell(cols.b);
-      const cCell = row.getCell(cols.c);
-      const b = cellText(bCell.value);
-      const c = cellText(cCell.value);
-      if (!b && !c) return;
-      rows.push({
-        sheet: ws.name,
-        week,
-        b,
-        c,
-        d: cellText(row.getCell(cols.d).value),
-        e: cellText(row.getCell(cols.e).value),
-        f: cellText(row.getCell(cols.f).value),
-        red: isRed(bCell) || isRed(cCell),
-      });
-    });
-  });
-  return rows;
-}
 
 export function normTitle(s: string): string {
   return normalizeKey(s)

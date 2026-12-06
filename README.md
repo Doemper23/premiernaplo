@@ -6,8 +6,8 @@ Belső webapp a mozi heti premierjeinek előre tervezéséhez (social media és 
 
 - **Premierek**: mindig a következő 3 premierhét (csütörtök). Plakát, magyar és eredeti cím, forgalmazó, magyar zsánerek, rövid plot, AI által javasolt kiemelések és posztötletek, forgalmazói anyagok gombjai. Egyforma magas, lenyitható sorok. A hivatalos listában szereplő, de nálunk nem műsorra vett filmek szürkén, „AZ ETELE CINEMA NEM VESZI MŰSORRA” jelöléssel.
 - **Onboarding**: a social media onboarding barátságosabb, vizuális változata.
-- **Forgalmazók**: adatlapok, csatornák, letöltési felületek és belépési adatok (csak bejelentkezve).
-- **Admin**: hivatalos megjelenések szinkronja (filmforgalmazok.hu, Megjelenések kategória, a legfrissebb .xls) és táblázata, soronként „Játsszuk” és „Kiemelt” pipával (az AI csak gombnyomásra fut), Excel import, kiemelt filmek beállítása, kézi javítások, AI-futtatás, belépési adatok szerkesztése.
+- **Forgalmazók**: adatlapok, csatornák, letöltési felületek és belépési adatok mezőnként, másolás gombbal (csak bejelentkezve).
+- **Admin** (külön felület: `/admin`, csak az admin jelszóval): hivatalos megjelenések szinkronja (filmforgalmazok.hu, a legfrissebb .xls) és táblázata „Játsszuk” és „Kiemelt” pipákkal; filmek, kézi javítások és AI-futtatás (csak gombnyomásra); az Onboarding oldal szövegének szerkesztése; forgalmazói belépési adatok. Excel-import már nincs: a műsorlistát a pipák adják.
 
 ## Felépítés
 

@@ -185,8 +185,8 @@ table.admin select { width: auto; }
 .editgrid label { display: grid; gap: 0.25rem; font-size: 0.85rem; color: var(--muted); }
 .editgrid .wide { grid-column: 1 / -1; }
 .credgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 0.9rem; margin: 0.8rem 0; }
-.cred { display: grid; gap: 0.3rem; }
-.cred textarea { font-family: ui-monospace, Menlo, monospace; font-size: 0.82rem; }
+.crededit { display: grid; gap: 0.3rem; }
+.crededit textarea { font-family: ui-monospace, Menlo, monospace; font-size: 0.82rem; }
 
 /* onboarding */
 .onb { max-width: 980px; margin: 0 auto; }
@@ -230,15 +230,20 @@ table.admin select { width: auto; }
 .do h3, .dont h3 { margin: 0.2rem 0; }
 .howto li { margin: 0.4rem 0; }
 .soon { opacity: 0.8; }
-.distgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1rem; }
+.distgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 1rem; }
 .distcard { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 1.1rem 1.2rem; }
 .distcard h3 { margin: 0 0 0.4rem; }
 .distcard p { font-size: 0.9rem; }
 .dlinks { display: flex; flex-wrap: wrap; gap: 0.35rem; }
-.creds { margin-top: 0.8rem; }
-.creds summary { cursor: pointer; color: var(--gold); }
-.credline { display: flex; gap: 0.4rem; align-items: center; margin: 0.35rem 0; }
-.credline code { font-size: 0.8rem; background: var(--bg); padding: 0.25em 0.5em; border-radius: 6px; flex: 1; overflow-wrap: anywhere; }
+.creds { margin-top: 0.9rem; border-top: 1px solid var(--line); padding-top: 0.8rem; }
+.creds h4 { margin: 0 0 0.5rem; font-size: 0.85rem; color: var(--gold); font-weight: 600; }
+.cred { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 0.55rem 0.7rem; margin-bottom: 0.5rem; }
+.cred-label { font-size: 0.78rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; margin-bottom: 0.25rem; }
+.cred-item { display: grid; grid-template-columns: 4.2rem minmax(0, 1fr) auto auto; align-items: center; gap: 0.4rem; margin: 0.25rem 0; }
+.cred-item.nok { grid-template-columns: minmax(0, 1fr) auto auto; }
+.cred-k { font-size: 0.8rem; color: var(--muted); }
+.cred-item code { font-size: 0.85rem; background: var(--panel2); padding: 0.25em 0.5em; border-radius: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; user-select: all; }
+.copy.done { background: var(--ok); border-color: var(--ok); color: #fff; }
 
 .toast {
   position: fixed; bottom: 1.2rem; left: 50%; transform: translateX(-50%); z-index: 50;
@@ -276,3 +281,11 @@ details.ownonly { margin-top: 0.8rem; font-size: 0.9rem; }
 details.ownonly summary { cursor: pointer; color: var(--muted); }
 .relwrap { max-height: 70vh; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
 .relwrap thead th { position: sticky; top: 0; background: var(--panel2); z-index: 1; }
+
+/* Admin felület */
+.admin-pill { background: var(--accent); color: #fff; font-size: 0.7rem; vertical-align: middle; }
+.admintools { display: flex; justify-content: flex-end; margin-bottom: 0.6rem; }
+.admintools select { width: auto; margin-left: 0.4rem; }
+.edtools { position: sticky; top: 60px; z-index: 5; display: flex; flex-wrap: wrap; gap: 0.35rem; padding: 0.5rem; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; margin: 0.6rem 0; }
+.oneditor { outline: 2px dashed var(--line); outline-offset: 8px; border-radius: 12px; padding: 0.4rem; margin: 1rem 0; min-height: 300px; }
+.oneditor:focus { outline-color: var(--blue); }

@@ -1,8 +1,22 @@
 // Premiernapló – kliens. Keretrendszer nélkül, hash-alapú útvonalakkal.
-import { renderOnboarding, renderDistributors } from "./onboarding.js";
+import { renderOnboarding, renderDistributors, renderOnboardingEditor } from "./onboarding.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const view = $("#view");
+// a /admin címen ugyanez a kliens admin módban fut, külön belépéssel
+const ADMIN = /^\/admin(\/|$)/.test(location.pathname);
+const NAV = ADMIN
+  ? [
+      ["", "releases", "Megjelenések"],
+      ["filmek", "films", "Filmek és AI"],
+      ["onboarding", "onboarding", "Onboarding"],
+      ["belepes", "creds", "Belépési adatok"],
+    ]
+  : [
+      ["", "premierek", "Premierek"],
+      ["onboarding", "onboarding", "Onboarding"],
+      ["forgalmazok", "forgalmazok", "Forgalmazók"],
+    ];
 const state = { role: null, weekOffset: 0, showOthers: localStorage.getItem("pn_others") !== "0", open: new Set(), pollTimer: null };
 
 export const esc = (s) =>
@@ -67,7 +81,7 @@ $("#loginForm").addEventListener("submit", async (e) => {
     const r = await fetch("/api/login", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ password: $("#password").value }),
+      body: JSON.stringify({ password: $("#password").value, scope: ADMIN ? "admin" : undefined }),
     });
     const d = await r.json();
     if (!r.ok) throw new Error(d.error || "Hiba");
@@ -85,25 +99,41 @@ $("#logout").addEventListener("click", async () => {
 });
 
 function start(role) {
+  if (ADMIN && role !== "admin") return showLogin();
   state.role = role;
   $("#login").classList.add("hidden");
   $("#app").classList.remove("hidden");
   $("#roleBadge").textContent = role === "admin" ? "Admin" : "Kolléga";
-  document.querySelectorAll(".admin-only").forEach((el) => el.classList.toggle("hidden", role !== "admin"));
+  $("#roleBadge").classList.toggle("hidden", ADMIN);
+  $("#nav").innerHTML = NAV.map(([h, key, label]) => `<a href="#/${h}" data-route="${key}">${label}</a>`).join("");
   route();
+}
+
+if (ADMIN) {
+  document.title = "Premiernapló – Admin";
+  $(".brand", $("#login")).insertAdjacentHTML("beforeend", ` <span class="pill admin-pill">Admin</span>`);
+  $("#login p.muted").textContent = "Az admin felülethez külön, admin jelszóval kell belépni.";
+  $("#app .brand").setAttribute("href", "#/");
+  $("#app .brand").insertAdjacentHTML("beforeend", ` <span class="pill admin-pill">Admin</span>`);
+  $(".topbar-right").insertAdjacentHTML("afterbegin", `<a class="btn ghost small" href="/" target="_blank" rel="noopener">Az app ↗</a>`);
 }
 
 // ---------- útvonalak ----------
 async function route() {
   if (!state.role) return;
   clearInterval(state.pollTimer);
-  const h = location.hash.replace(/^#\/?/, "");
-  const name = h.split("/")[0] || "premierek";
-  document.querySelectorAll("nav a").forEach((a) => a.classList.toggle("active", a.dataset.route === name));
+  const h = location.hash.replace(/^#\/?/, "").split("/")[0];
+  // régi könyvjelző: #/admin → a külön admin felület
+  if (!ADMIN && h === "admin") return location.replace("/admin");
+  const key = (NAV.find(([x]) => x === h) ?? NAV[0])[1];
+  document.querySelectorAll("#nav a").forEach((a) => a.classList.toggle("active", a.dataset.route === key));
+  window.onbeforeunload = null;
   try {
-    if (name === "onboarding") renderOnboarding(view);
-    else if (name === "forgalmazok") await renderDistributors(view);
-    else if (name === "admin" && state.role === "admin") await renderAdmin();
+    if (ADMIN) {
+      if (key === "onboarding") await renderOnboardingEditor(view);
+      else await renderAdmin(key);
+    } else if (key === "onboarding") await renderOnboarding(view);
+    else if (key === "forgalmazok") await renderDistributors(view);
     else await renderPremieres();
   } catch (e) {
     view.innerHTML = `<div class="empty">Hiba: ${esc(e.message)}</div>`;
@@ -470,7 +500,7 @@ function bindReleases(root) {
   });
 }
 
-async function renderAdmin() {
+async function renderAdmin(section = "releases") {
   const today = todayBp();
   const from = addDays(nextThursday(today), -7);
   const to = addDays(nextThursday(today), 7 * (state.adminWeeks ?? 8));
@@ -482,6 +512,7 @@ async function renderAdmin() {
   ]);
 
   const rows = data.films
+    .filter((f) => !f.excluded)
     .map((f) => {
       const v = filmView(f);
       const ov = f.featuredOverride;
@@ -492,7 +523,7 @@ async function renderAdmin() {
         <td>${esc(f.distributorName ?? "")}</td>
         <td>
           <select class="feat">
-            <option value="excel" ${ov === null ? "selected" : ""}>Excel szerint (${f.featuredExcel ? "★" : "–"})</option>
+            <option value="excel" ${ov === null ? "selected" : ""}>Alapértelmezett (${f.featuredExcel ? "★" : "–"})</option>
             <option value="true" ${ov === true ? "selected" : ""}>★ Kiemelt</option>
             <option value="false" ${ov === false ? "selected" : ""}>Nem kiemelt</option>
           </select>
@@ -519,43 +550,30 @@ async function renderAdmin() {
 
   const credBlocks = dists.distributors
     .map(
-      (d) => `<label class="cred"><b>${esc(d.name)}</b>
+      (d) => `<label class="crededit"><b>${esc(d.name)}</b>
       <textarea data-key="${esc(d.key)}" rows="${Math.max(3, d.credentials.length + 1)}" placeholder="pl. FTP: ftp.example.hu — User: … / Jelszó: …">${esc(d.credentials.join("\n"))}</textarea></label>`,
     )
     .join("");
 
-  view.innerHTML = `
+  const weeksSel = `<div class="admintools"><label class="muted small">Időtáv <select id="adminWeeks">${[8, 16, 26, 52]
+    .map((n) => `<option value="${n}" ${n === (state.adminWeeks ?? 8) ? "selected" : ""}>${n} hét előre</option>`)
+    .join("")}</select></label></div>`;
+  view.innerHTML =
+    section === "creds"
+      ? `
   <section class="panel">
-    <div class="panel-head">
-      <h2>Hivatalos megjelenések <span class="muted small">(${esc(fmtShort(from))} – ${esc(fmtShort(to))})</span></h2>
-      <button class="btn primary small" id="syncReleases">⟳ Megjelenések szinkronizálása</button>
-    </div>
-    <p class="muted">Forrás: <a target="_blank" rel="noopener" href="https://filmforgalmazok.hu/category/megjelenesek/">filmforgalmazok.hu – megjelenések</a>.
-    A <b>Játsszuk</b> pipa dönti el, hogy a film az ETELE Cinema műsoros filmjeként jelenik-e meg a Premierek oldalon (a többi szürkén, „nem veszi műsorra” jelöléssel).
-    Új film bepipálása után az adatait az „AI: hiányzók kitöltése” gomb gyűjti össze (az AI költséges, ezért csak gombnyomásra fut). A <b>Kiemelt</b> pipa csak műsorra vett filmnél állítható. Az időtávot lent, a „hét előre” választóval módosíthatod.</p>
-    <div id="syncResult" class="small">${
-      data.releases
-        ? `Utolsó szinkron: <b>${esc(fmtDateTime(data.releases.syncedAt))}</b> · ${esc(data.releases.sourceTitle)} · ${data.releases.count} film`
-        : `<span class="error">Még nem volt szinkronizálva.</span>`
-    }</div>
-    ${rel ? releasesTable(rel) : ""}
-  </section>
-
-  <section class="panel">
-    <h2>Excel import</h2>
-    <p class="muted">Húzd ide a premierlistát (.xlsx). Oszlopok: <i>Műsorhét, Cím, Eredeti cím, Forgalmazó, Műfaj, Megjegyzés</i>. A pirossal jelölt címek kiemeltként érkeznek. Minden munkalapot feldolgoz; a meglévő AI-adatok és kézi javítások megmaradnak. A fájl által lefedett időszakból hiányzó filmek törlődnek.</p>
-    <div id="drop" class="drop">
-      <input type="file" id="file" accept=".xlsx" />
-      <div>📄 Fájl kiválasztása vagy ide húzása</div>
-    </div>
-    <div id="importResult"></div>
-  </section>
-
+    <h2>Forgalmazói belépési adatok</h2>
+    <p class="muted">Csak bejelentkezett kollégák látják a Forgalmazók fülön, minden adat mellett másolás gombbal. Soronként egy belépés, ebben a formában:<br><code>Megnevezés: cím vagy szerver — User: felhasználónév / Jelszó: jelszó</code><br>A „—” és a „/” elválasztók mentén bontja mezőkre. Az adatok a kódban és a GitHubon nem szerepelnek.</p>
+    <div class="credgrid">${credBlocks}</div>
+    <button class="btn primary" id="saveCreds">Belépési adatok mentése</button>
+  </section>`
+      : section === "films"
+        ? weeksSel +
+          `
   <section class="panel">
     <div class="panel-head">
       <h2>Filmek és kiemelések <span class="muted small">(${esc(fmtShort(from))} – ${esc(fmtShort(to))}, összesen ${data.total} film az adatbázisban)</span></h2>
       <div class="btns">
-        <select id="adminWeeks" title="Időtáv">${[8, 16, 26, 52].map((n) => `<option value="${n}" ${n === (state.adminWeeks ?? 8) ? "selected" : ""}>${n} hét előre</option>`).join("")}</select>
         <button class="btn small" id="aiMissing">AI: hiányzók kitöltése (következő 3 hét)</button>
         <button class="btn small ghost" id="aiAll">AI: mind újragenerálása (következő 3 hét)</button>
         <button class="btn small ghost" id="aiPosters" title="AI nélkül, ingyenes: a kész filmek hiányzó plakátjait keresi meg újra">Hiányzó plakátok pótlása</button>
@@ -569,52 +587,44 @@ async function renderAdmin() {
     </table></div>
   </section>
 
+`
+        : weeksSel +
+          `
   <section class="panel">
-    <h2>Forgalmazói belépési adatok</h2>
-    <p class="muted">Csak bejelentkezett kollégák látják (Forgalmazók fül). Soronként egy adat. A kódban és a GitHubon nem szerepelnek.</p>
-    <div class="credgrid">${credBlocks}</div>
-    <button class="btn primary" id="saveCreds">Belépési adatok mentése</button>
-  </section>`;
+    <div class="panel-head">
+      <h2>Hivatalos megjelenések <span class="muted small">(${esc(fmtShort(from))} – ${esc(fmtShort(to))})</span></h2>
+      <button class="btn primary small" id="syncReleases">⟳ Megjelenések szinkronizálása</button>
+    </div>
+    <p class="muted">Forrás: <a target="_blank" rel="noopener" href="https://filmforgalmazok.hu/category/megjelenesek/">filmforgalmazok.hu – megjelenések</a>.
+    A <b>Játsszuk</b> pipa dönti el, hogy a film az ETELE Cinema műsoros filmjeként jelenik-e meg a Premierek oldalon (a többi szürkén, „nem veszi műsorra” jelöléssel).
+    Új film bepipálása után az adatait az „AI: hiányzók kitöltése” gomb gyűjti össze (az AI költséges, ezért csak gombnyomásra fut). A <b>Kiemelt</b> pipa csak műsorra vett filmnél állítható. Az időtávot fent, a „hét előre” választóval módosíthatod.</p>
+    <div id="syncResult" class="small">${
+      data.releases
+        ? `Utolsó szinkron: <b>${esc(fmtDateTime(data.releases.syncedAt))}</b> · ${esc(data.releases.sourceTitle)} · ${data.releases.count} film`
+        : `<span class="error">Még nem volt szinkronizálva.</span>`
+    }</div>
+    ${rel ? releasesTable(rel) : ""}
+  </section>
 
-  // import
-  const doImport = async (file) => {
-    const out = $("#importResult");
-    out.innerHTML = `<div class="loading">Feldolgozás: ${esc(file.name)}…</div>`;
-    try {
-      const r = await api(`/api/import`, { method: "POST", body: file });
-      const s = r.summary;
-      out.innerHTML = `<div class="ok-box">✔ Kész: ${s.added} új, ${s.updated} frissítve, ${s.removed} törölve, ${s.kept} régi megtartva. Időszak: ${esc(
-        s.range?.[0],
-      )} – ${esc(s.range?.[1])}. Az AI-adatokat az „AI: hiányzók kitöltése” gombbal kérheted.
-      ${s.removedTitles.length ? `<details><summary>Törölt filmek</summary><ul>${s.removedTitles.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></details>` : ""}</div>`;
-      distCache = null;
-      setTimeout(renderAdmin, 1500);
-    } catch (e) {
-      out.innerHTML = `<div class="error">${esc(e.message)}</div>`;
-    }
+`;
+  const again = () => renderAdmin(section);
+  const on = (sel, ev, fn) => {
+    const el = $(sel);
+    if (el) el[ev] = fn;
   };
-  $("#file").onchange = (e) => e.target.files[0] && doImport(e.target.files[0]);
-  const drop = $("#drop");
-  drop.ondragover = (e) => (e.preventDefault(), drop.classList.add("over"));
-  drop.ondragleave = () => drop.classList.remove("over");
-  drop.ondrop = (e) => {
-    e.preventDefault();
-    drop.classList.remove("over");
-    const f = e.dataTransfer.files[0];
-    if (f) doImport(f);
-  };
-
   const enrich = async (body, msg) => {
     await api("/api/enrich", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     toast(msg);
-    setTimeout(renderAdmin, 2500); // egyszeri frissítés, hogy az állapotsáv megjelenjen
+    setTimeout(again, 2500); // egyszeri frissítés, hogy az állapotsáv megjelenjen
   };
-  $("#adminWeeks").onchange = (e) => ((state.adminWeeks = +e.target.value), renderAdmin());
+  on("#adminWeeks", "onchange", (e) => ((state.adminWeeks = +e.target.value), again()));
   const w = weekRange();
-  $("#aiMissing").onclick = () => enrich({ from: w[0], to: w[2], mode: "missing" }, "AI elindítva a hiányzó filmekre");
-  $("#aiAll").onclick = () =>
-    confirm("Újragenerálja a következő 3 hét összes filmjének AI-adatait? (A kézi javítások megmaradnak.)") &&
-    enrich({ from: w[0], to: w[2], mode: "all" }, "AI újragenerálás elindítva");
+  on("#aiMissing", "onclick", () => enrich({ from: w[0], to: w[2], mode: "missing" }, "AI elindítva a hiányzó filmekre"));
+  on("#aiAll", "onclick", () =>
+    confirm("Újragenerálja a következő 3 hét összes műsorra vett filmjének AI-adatait? (A kézi javítások megmaradnak.)") &&
+    enrich({ from: w[0], to: w[2], mode: "all" }, "AI újragenerálás elindítva"),
+  );
+  on("#aiPosters", "onclick", () => enrich({ from, to, mode: "posters" }, "Plakátkeresés elindítva; pár perc múlva frissítsd az oldalt"));
 
   view.querySelectorAll("tr[data-id]").forEach((tr) => {
     const id = tr.dataset.id;
@@ -636,18 +646,17 @@ async function renderAdmin() {
       tr.querySelectorAll("input[name], textarea[name]").forEach((el) => (manual[el.name] = el.value));
       await api(`/api/films/${tr.dataset.for}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ manual }) });
       toast("Mentve");
-      renderAdmin();
+      again();
     };
   });
-  $("#saveCreds").onclick = async () => {
+  on("#saveCreds", "onclick", async () => {
     const body = {};
-    view.querySelectorAll(".cred textarea").forEach((t) => (body[t.dataset.key] = { lines: t.value.split("\n") }));
+    view.querySelectorAll(".crededit textarea").forEach((t) => (body[t.dataset.key] = { lines: t.value.split("\n") }));
     await api("/api/distributors", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     distCache = null;
     toast("Belépési adatok mentve");
-  };
-  $("#aiPosters").onclick = () => enrich({ from, to, mode: "posters" }, "Plakátkeresés elindítva; pár perc múlva frissítsd az oldalt");
-  $("#syncReleases").onclick = async (e) => {
+  });
+  on("#syncReleases", "onclick", async (e) => {
     const b = e.target;
     b.disabled = true;
     b.textContent = "Szinkronizálás…";
@@ -655,15 +664,16 @@ async function renderAdmin() {
       const r = await api("/api/sync-releases", { method: "POST" });
       $("#syncResult").innerHTML = `<div class="ok-box">✔ ${esc(r.sourceTitle)}: ${r.count} film a hivatalos listában, ebből ${r.matched} van a mi műsorlistánkon.</div>`;
       toast("Megjelenések szinkronizálva");
-      setTimeout(renderAdmin, 1200);
+      setTimeout(again, 1200);
     } catch (err) {
       $("#syncResult").innerHTML = `<div class="error">${esc(err.message)}</div>`;
     }
     b.disabled = false;
     b.textContent = "⟳ Megjelenések szinkronizálása";
-  };
+  });
   bindReleases(view);
-  watchAi(from, to, () => location.hash.startsWith("#/admin") && !view.querySelector("tr.editrow:not(.hidden)") && renderAdmin(), statusOf(data.films));
+  if (section === "films")
+    watchAi(from, to, () => location.hash.startsWith("#/filmek") && !view.querySelector("tr.editrow:not(.hidden)") && again(), statusOf(data.films.filter((f) => !f.excluded)));
 }
 
 // ---------- indulás ----------

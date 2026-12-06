@@ -11,9 +11,8 @@ const DAYS = [
   { d: "Sze", name: "Szerda", tag: "SzerdART", cls: "promo", note: "Független és művészfilmek, néha premier előtti vetítés" },
 ];
 
-export function renderOnboarding(view) {
-  view.innerHTML = `
-  <div class="onb">
+// A beépített alapváltozat. Az admin felületen szerkeszthető; a mentett változat a szerveren él.
+export const DEFAULT_ONBOARDING = `
     <section class="hero">
       <h1>Üdv a csapatban! 👋</h1>
       <p>Ez az oldal röviden összefoglalja, hogyan működik nálunk egy mozihét, hogyan épül fel egy filmkampány, és honnan szerezzük a hivatalos anyagokat.
@@ -106,7 +105,142 @@ export function renderOnboarding(view) {
       <h2>Hamarosan</h2>
       <p class="muted">A következő témák még szerkesztés alatt vannak: Comfort és Premium szint, KIDS, online büfé, foglalás és elővétel, a mozi egyedi jellemzőinek (USP) pontos kommunikációja.</p>
     </section>
-  </div>`;
+`;
+
+// ---------- HTML-tisztítás (a szerkesztett tartalom csak engedélyezett elemeket tartalmazhat) ----------
+const ALLOWED = new Set("SECTION DIV SPAN P H1 H2 H3 H4 B STRONG I EM U UL OL LI A BR HR BLOCKQUOTE CODE DETAILS SUMMARY SMALL".split(" "));
+const DROP = new Set("SCRIPT STYLE IFRAME OBJECT EMBED LINK META TEMPLATE SVG MATH FORM INPUT BUTTON TEXTAREA SELECT IMG VIDEO AUDIO".split(" "));
+
+export function sanitize(html) {
+  const doc = new DOMParser().parseFromString(`<div>${html}</div>`, "text/html");
+  const root = doc.body.firstElementChild;
+  const walk = (el) => {
+    for (const child of [...el.children]) {
+      if (DROP.has(child.tagName)) {
+        child.remove();
+        continue;
+      }
+      walk(child);
+      if (!ALLOWED.has(child.tagName)) {
+        child.replaceWith(...child.childNodes);
+        continue;
+      }
+      for (const at of [...child.attributes]) {
+        const keep = at.name === "class" || (child.tagName === "A" && at.name === "href" && /^(https?:\/\/|#\/|mailto:)/i.test(at.value.trim()));
+        if (!keep) child.removeAttribute(at.name);
+      }
+      if (child.tagName === "A" && /^https?:/i.test(child.getAttribute("href") ?? "")) {
+        child.setAttribute("target", "_blank");
+        child.setAttribute("rel", "noopener");
+      }
+    }
+  };
+  walk(root);
+  return root.innerHTML;
+}
+
+export async function renderOnboarding(view) {
+  view.innerHTML = `<div class="loading">Betöltés…</div>`;
+  const d = await api("/api/onboarding").catch(() => ({ html: null }));
+  view.innerHTML = `<div class="onb">${d.html ? sanitize(d.html) : DEFAULT_ONBOARDING}</div>`;
+}
+
+// ---------- admin: onboarding szerkesztő ----------
+const SECTION_TEMPLATE = `<section class="onb-sec"><h2>Új szakasz címe</h2><p>Szöveg…</p></section>`;
+
+export async function renderOnboardingEditor(root) {
+  const d = await api("/api/onboarding");
+  root.innerHTML = `
+  <section class="panel">
+    <div class="panel-head">
+      <h2>Onboarding szerkesztése</h2>
+      <div class="btns">
+        <a class="btn small ghost" href="/#/onboarding" target="_blank" rel="noopener">Megnézem az appban ↗</a>
+        <button class="btn small ghost" id="onbReset">Alapváltozat visszaállítása</button>
+        <button class="btn small primary" id="onbSave">Mentés</button>
+      </div>
+    </div>
+    <p class="muted small">Kattints a szövegbe, és írd át közvetlenül. ${
+      d.updatedAt ? `Utoljára mentve: <b>${esc(new Date(d.updatedAt).toLocaleString("hu-HU", { timeZone: "Europe/Budapest" }))}</b>.` : "Jelenleg a beépített alapváltozat látszik."
+    } A mentés után a kollégák azonnal az új változatot látják.</p>
+    <div class="edtools" role="toolbar">
+      <button class="btn tiny" data-cmd="bold" title="Félkövér"><b>B</b></button>
+      <button class="btn tiny" data-cmd="italic" title="Dőlt"><i>I</i></button>
+      <button class="btn tiny" data-block="h2">Cím</button>
+      <button class="btn tiny" data-block="h3">Alcím</button>
+      <button class="btn tiny" data-block="p">Bekezdés</button>
+      <button class="btn tiny" data-cmd="insertUnorderedList">• Lista</button>
+      <button class="btn tiny" data-cmd="insertOrderedList">1. Lista</button>
+      <button class="btn tiny" id="edLink">Link</button>
+      <button class="btn tiny" id="edTip">💡 Tipp doboz</button>
+      <button class="btn tiny" id="edSection">+ Új szakasz</button>
+      <button class="btn tiny" data-cmd="undo" title="Visszavonás">↶</button>
+      <button class="btn tiny" data-cmd="redo" title="Újra">↷</button>
+    </div>
+    <div class="onb oneditor" id="onbEditor" contenteditable="true" spellcheck="true">${d.html ? sanitize(d.html) : DEFAULT_ONBOARDING}</div>
+    <p class="muted small">Egy szakasz törléséhez jelöld ki a teljes szövegét, és nyomj Delete-et. A visszavonás (Ctrl/⌘+Z) mentés előtt mindig működik.</p>
+  </section>`;
+  const ed = root.querySelector("#onbEditor");
+  let dirty = false;
+  ed.addEventListener("input", () => (dirty = true));
+  const exec = (cmd, val = null) => {
+    ed.focus();
+    document.execCommand(cmd, false, val);
+    dirty = true;
+  };
+  root.querySelectorAll("[data-cmd]").forEach((b) => (b.onmousedown = (e) => (e.preventDefault(), exec(b.dataset.cmd))));
+  root.querySelectorAll("[data-block]").forEach((b) => (b.onmousedown = (e) => (e.preventDefault(), exec("formatBlock", b.dataset.block))));
+  root.querySelector("#edLink").onmousedown = (e) => {
+    e.preventDefault();
+    const url = prompt("Link címe (https://… vagy #/forgalmazok):");
+    if (url) exec("createLink", url);
+  };
+  root.querySelector("#edTip").onmousedown = (e) => (e.preventDefault(), exec("insertHTML", `<p class="tip">💡 Tipp szövege…</p>`));
+  root.querySelector("#edSection").onmousedown = (e) => {
+    e.preventDefault();
+    ed.insertAdjacentHTML("beforeend", SECTION_TEMPLATE);
+    ed.lastElementChild.scrollIntoView({ behavior: "smooth", block: "center" });
+    dirty = true;
+  };
+  root.querySelector("#onbSave").onclick = async () => {
+    const html = sanitize(ed.innerHTML);
+    await api("/api/onboarding", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ html }) });
+    dirty = false;
+    toast("Onboarding mentve");
+  };
+  root.querySelector("#onbReset").onclick = async () => {
+    if (!confirm("Visszaállítod a beépített alapváltozatot? A szerkesztett szöveg elvész.")) return;
+    await api("/api/onboarding", { method: "DELETE" });
+    dirty = false;
+    toast("Visszaállítva az alapváltozatra");
+    renderOnboardingEditor(root);
+  };
+  window.onbeforeunload = () => (dirty ? true : undefined);
+}
+
+// ---------- belépési adatok: soronként megnevezés + másolható mezők ----------
+/** "Webes FTP: http://x — User: a / Jelszó: b" → { label, items: [{ k, v, url }] } */
+export function parseCred(line) {
+  const segs = line.split(/\s+[—–]\s+|\s+\/\s+/).map((x) => x.trim()).filter(Boolean);
+  let label = "";
+  const items = [];
+  segs.forEach((seg, i) => {
+    const m = seg.match(/^([^:]{1,40}?):\s+(.+)$/);
+    let k = m ? m[1].trim() : "";
+    let v = m ? m[2].trim() : seg;
+    if (i === 0 && m && !/^(user|felhasználó|jelszó|password|port)$/i.test(k)) {
+      label = k;
+      k = /^https?:\/\//i.test(v) ? "Cím" : "Szerver";
+    }
+    const port = v.match(/^(.*?)\s*\(Port:\s*(\d+)\)?$/i);
+    if (port) {
+      items.push({ k, v: port[1] });
+      items.push({ k: "Port", v: port[2] });
+      return;
+    }
+    items.push({ k, v, url: /^https?:\/\/\S+$/i.test(v) ? v : null });
+  });
+  return { label, items };
 }
 
 export async function renderDistributors(view) {
@@ -133,17 +267,25 @@ export async function renderDistributors(view) {
         </div>
         ${
           d.credentials.length
-            ? `<details class="creds"><summary>🔑 Belépési adatok</summary>
-                ${d.credentials
-                  .map((c) => {
-                    const link = c.match(/https?:\/\/\S+/)?.[0];
-                    return `<div class="credline"><code>${esc(c)}</code>${
-                      link ? `<a class="btn tiny" target="_blank" rel="noopener" href="${esc(link)}">Megnyit</a>` : ""
-                    }<button class="btn tiny copy" data-v="${esc(c)}">Másol</button></div>`;
-                  })
-                  .join("")}
-              </details>`
-            : ""
+            ? `<div class="creds"><h4>🔑 Belépési adatok</h4>${d.credentials
+                .map((c) => {
+                  const { label, items } = parseCred(c);
+                  return `<div class="cred">
+                    ${label ? `<div class="cred-label">${esc(label)}</div>` : ""}
+                    ${items
+                      .map(
+                        (it) => `<div class="cred-item ${it.k ? "" : "nok"}">
+                          ${it.k ? `<span class="cred-k">${esc(it.k)}</span>` : ""}
+                          <code title="${esc(it.v)}">${esc(it.v)}</code>
+                          ${it.url ? `<a class="btn tiny ghost" target="_blank" rel="noopener" href="${esc(it.url)}" title="Megnyitás új lapon">↗</a>` : "<span></span>"}
+                          <button class="btn tiny copy" data-v="${esc(it.v)}" data-k="${esc(it.k)}">Másolás</button>
+                        </div>`,
+                      )
+                      .join("")}
+                  </div>`;
+                })
+                .join("")}</div>`
+            : `<p class="muted small">Ehhez a forgalmazóhoz nincs megadva belépési adat.</p>`
         }
       </article>`,
         )
@@ -152,11 +294,11 @@ export async function renderDistributors(view) {
   </div>`;
   view.querySelectorAll(".copy").forEach((b) => {
     b.onclick = async () => {
-      // jelszó másolása: a "Jelszó: xyz" részből csak az értéket
-      const v = b.dataset.v;
-      const pw = v.match(/Jelszó:\s*(\S+)/i)?.[1];
-      await navigator.clipboard.writeText(pw ?? v);
-      toast(pw ? "Jelszó a vágólapon" : "Másolva");
+      await navigator.clipboard.writeText(b.dataset.v);
+      b.textContent = "✓ Másolva";
+      b.classList.add("done");
+      setTimeout(() => ((b.textContent = "Másolás"), b.classList.remove("done")), 1500);
+      toast(`${b.dataset.k || "Érték"} a vágólapon`);
     };
   });
 }
