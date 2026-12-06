@@ -94,7 +94,7 @@ export const DEFAULT_ONBOARDING = `
     <section class="onb-sec">
       <h2><span class="num">6</span> Hogyan használd ezt az appot?</h2>
       <ol class="howto">
-        <li><b>Premierek:</b> mindig a következő 3 premierhét látszik, nyilakkal léptethetsz előre vagy vissza. Minden sor egyforma magas, kattintásra lenyílik.</li>
+        <li><b>Premierek:</b> az épp futó héttől kezdve minden ismert premierhét látszik, a lefutott hetek maguktól eltűnnek a lista elejéről. Felül a dátumokra kattintva ugorhatsz egy hétre; a korábbi heteket az oldal alján, a „Korábbi hetek megtekintése” linkkel nézheted meg. Minden sor egyforma magas, kattintásra lenyílik.</li>
         <li>Lenyitva látod a <b>plakátot, a magyar és az eredeti címet, a forgalmazót, a zsánereket, a rövid tartalmat</b> és az <b>AI által javasolt kiemeléseket</b> (alkotók, előzmények, buzz), valamint a forgalmazói anyagok gombjait. Az AI-szöveg javaslat: a tényeket kiküldés előtt mindig ellenőrizd a forrásokban.</li>
         <li><b>Szürke sorok:</b> a hivatalos forgalmazói listában (filmforgalmazok.hu) szereplő, de nálunk <b>nem műsorra vett</b> filmek. Ezekről nem kommunikálunk.</li>
         <li>A listát, a kiemeléseket és a hivatalos megjelenések szinkronját az admin tartja karban.</li>

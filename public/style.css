@@ -289,3 +289,15 @@ details.ownonly summary { cursor: pointer; color: var(--muted); }
 .edtools { position: sticky; top: 60px; z-index: 5; display: flex; flex-wrap: wrap; gap: 0.35rem; padding: 0.5rem; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; margin: 0.6rem 0; }
 .oneditor { outline: 2px dashed var(--line); outline-offset: 8px; border-radius: 12px; padding: 0.4rem; margin: 1rem 0; min-height: 300px; }
 .oneditor:focus { outline-color: var(--blue); }
+
+/* Hetek: ugrás, archívum */
+.weekjump { display: flex; gap: 0.35rem; overflow-x: auto; max-width: 100%; padding-bottom: 0.2rem; scrollbar-width: thin; flex: 1 1 320px; }
+.chip { flex: 0 0 auto; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 999px; padding: 0.25em 0.75em; font-size: 0.8rem; cursor: pointer; white-space: nowrap; }
+.chip:hover { border-color: var(--accent); }
+.week { scroll-margin-top: 70px; }
+.archive-link { text-align: center; margin: 2.5rem 0 1rem; font-size: 0.82rem; }
+.archive-link a { color: var(--muted); text-decoration: none; border-bottom: 1px dotted var(--muted); }
+.archive-link a:hover { color: var(--text); }
+.archive-banner { display: flex; justify-content: space-between; align-items: center; gap: 0.8rem; flex-wrap: wrap; background: var(--panel2); border: 1px solid var(--line); border-left: 3px solid var(--gold); border-radius: 10px; padding: 0.7rem 1rem; margin-bottom: 0.8rem; }
+.archive-foot { display: flex; justify-content: center; gap: 0.6rem; margin: 2rem 0 1rem; }
+.chip-year { flex: 0 0 auto; align-self: center; font-size: 0.72rem; font-weight: 700; color: var(--gold); padding: 0 0.2rem; }

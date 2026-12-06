@@ -17,7 +17,7 @@ const NAV = ADMIN
       ["onboarding", "onboarding", "Onboarding"],
       ["forgalmazok", "forgalmazok", "Forgalmazók"],
     ];
-const state = { role: null, weekOffset: 0, showOthers: localStorage.getItem("pn_others") !== "0", open: new Set(), pollTimer: null };
+const state = { role: null, archiveWeeks: 8, showOthers: localStorage.getItem("pn_others") !== "0", open: new Set(), pollTimer: null };
 
 export const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -134,7 +134,7 @@ async function route() {
       else await renderAdmin(key);
     } else if (key === "onboarding") await renderOnboarding(view);
     else if (key === "forgalmazok") await renderDistributors(view);
-    else await renderPremieres();
+    else await renderPremieres(h === "archiv");
   } catch (e) {
     view.innerHTML = `<div class="empty">Hiba: ${esc(e.message)}</div>`;
   }
@@ -143,8 +143,12 @@ async function route() {
 window.addEventListener("hashchange", route);
 
 // ---------- Premierek ----------
+/** Az épp futó mozihét csütörtöke (csütörtöktől szerdáig tart). */
+const currentWeek = (today) => nextThursday(addDays(today, -6));
+
+/** A következő 3 premierhét (az AI-futtatások időtávja). */
 function weekRange() {
-  const first = addDays(nextThursday(todayBp()), state.weekOffset * 7);
+  const first = nextThursday(todayBp());
   return [first, addDays(first, 7), addDays(first, 14)];
 }
 
@@ -330,21 +334,42 @@ function bindRows(root) {
   });
 }
 
-async function renderPremieres() {
-  const weeks = weekRange();
+async function renderPremieres(archive = false) {
   const today = todayBp();
-  const from = weeks[0];
-  const to = weeks[2];
+  const start = currentWeek(today);
+  // aktuális nézet: a futó héttől minden elérhető hét; archív: a korábbi hetek visszafelé
+  const from = archive ? addDays(start, -7 * state.archiveWeeks) : start;
+  const to = archive ? addDays(start, -1) : "9999-12-31";
   if (!view.querySelector(".week")) view.innerHTML = `<div class="loading">Betöltés…</div>`;
   const [data, dm] = await Promise.all([api(`/api/films?from=${from}&to=${to}`), distMap()]);
   const scrollY = window.scrollY;
 
-  const header = `<section class="toolbar">
-      <div class="nav-weeks">
-        <button class="btn small" id="prevW" title="Előző hét">◀</button>
-        <button class="btn small ${state.weekOffset === 0 ? "primary" : ""}" id="nowW">Következő 3 hét</button>
-        <button class="btn small" id="nextW" title="Következő hét">▶</button>
-        <span class="muted range">${esc(fmt(from, { year: "numeric", month: "long", day: "numeric" }))} – ${esc(fmtShort(addDays(to, 6)))}</span>
+  const present = [...data.films.map((f) => f.week), ...data.others.map((r) => r.week)];
+  const weeks = [];
+  if (archive) {
+    for (let w = addDays(start, -7); w >= from; w = addDays(w, -7)) if (present.includes(w)) weeks.push(w);
+  } else {
+    const last = present.reduce((m, w) => (w > m ? w : m), start);
+    for (let w = start; w <= last; w = addDays(w, 7)) weeks.push(w);
+  }
+
+  const header = `${
+    archive
+      ? `<section class="archive-banner">
+          <div><b>Korábbi hetek</b> <span class="muted small">· lefutott premierek, a legutóbbitól visszafelé</span></div>
+          <a class="btn small primary" href="#/">← Vissza az aktuális hetekhez</a>
+        </section>`
+      : ""
+  }
+    <section class="toolbar">
+      <div class="weekjump" aria-label="Ugrás hétre">
+        ${weeks
+          .map(
+            (w, i) =>
+              (i > 0 && w.slice(0, 4) !== weeks[i - 1].slice(0, 4) ? `<span class="chip-year">${w.slice(0, 4)}</span>` : "") +
+              `<button class="chip" data-w="${w}">${esc(fmtShort(w))}</button>`,
+          )
+          .join("")}
       </div>
       <div class="nav-tools">
         <label class="switch"><input type="checkbox" id="showOthers" ${state.showOthers ? "checked" : ""}/> Nem műsorra vett filmek is</label>
@@ -372,10 +397,10 @@ async function renderPremieres() {
       const countdown = d > 1 ? `${d} nap múlva` : d === 1 ? "holnap" : d === 0 ? "ma" : "";
       const monday = addDays(w, -3);
       const nOthers = data.others.filter((r) => r.week === w).length;
-      return `<section class="week">
+      return `<section class="week" id="w-${w}">
         <div class="week-head">
           <div>
-            <h2>${esc(fmt(w, { month: "long", day: "numeric" }))} <span class="muted">csütörtök</span></h2>
+            <h2>${esc(fmt(w, w.slice(0, 4) === today.slice(0, 4) ? { month: "long", day: "numeric" } : { year: "numeric", month: "long", day: "numeric" }))} <span class="muted">csütörtök</span></h2>
             <div class="muted small">Mozihét: ${esc(fmtShort(w))} – ${esc(fmtShort(addDays(w, 6)))} · Műsor kikerül: ${esc(fmtShort(monday))} (hétfő este) · ${films.length} műsoron${
               nOthers ? `, ${nOthers} nem` : ""
             }</div>
@@ -392,22 +417,31 @@ async function renderPremieres() {
     })
     .join("");
 
-  view.innerHTML = header + sections;
+  const footer = archive
+    ? `<div class="archive-foot">
+        <button class="btn small ghost" id="moreArchive">Még 8 korábbi hét</button>
+        <a class="btn small" href="#/">← Vissza az aktuális hetekhez</a>
+      </div>`
+    : `<div class="archive-link"><a href="#/archiv">Korábbi hetek megtekintése</a></div>`;
+  view.innerHTML =
+    header + (sections || `<div class="empty">${archive ? "Ebben az időszakban nincs lefutott premier." : "Nincs elérhető premier."}</div>`) + footer;
   window.scrollTo(0, scrollY);
   bindRows(view);
-  $("#prevW").onclick = () => ((state.weekOffset -= 1), renderPremieres());
-  $("#nextW").onclick = () => ((state.weekOffset += 1), renderPremieres());
-  $("#nowW").onclick = () => ((state.weekOffset = 0), renderPremieres());
+  view.querySelectorAll(".weekjump .chip").forEach(
+    (c) => (c.onclick = () => document.getElementById(`w-${c.dataset.w}`)?.scrollIntoView({ behavior: "smooth", block: "start" })),
+  );
+  const more = $("#moreArchive");
+  if (more) more.onclick = () => ((state.archiveWeeks += 8), renderPremieres(true));
   $("#showOthers").onchange = (e) => {
     state.showOthers = e.target.checked;
     localStorage.setItem("pn_others", state.showOthers ? "1" : "0");
-    renderPremieres();
+    renderPremieres(archive);
   };
   $("#expandAll").onclick = () =>
     view.querySelectorAll(".row").forEach((r) => (r.classList.add("open"), state.open.add(r.dataset.id)));
   $("#collapseAll").onclick = () =>
     view.querySelectorAll(".row").forEach((r) => (r.classList.remove("open"), state.open.delete(r.dataset.id)));
-  watchAi(from, to, () => location.hash.match(/^#?\/?$/) && renderPremieres(), statusOf(data.films));
+  if (!archive) watchAi(from, to, () => location.hash.match(/^#?\/?$/) && renderPremieres(), statusOf(data.films));
 }
 
 // ---------- Admin ----------
