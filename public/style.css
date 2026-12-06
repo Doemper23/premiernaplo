@@ -78,6 +78,8 @@ input, select, textarea {
 textarea { resize: vertical; }
 .brand { font-weight: 800; color: var(--text); font-size: 1.1rem; letter-spacing: 0.2px; }
 .brand.big { font-size: 1.6rem; }
+.brand { display: inline-flex; align-items: center; gap: 0.45em; }
+.logo { width: 1.5em; height: 1.5em; border-radius: 0.35em; }
 
 /* fejléc */
 .topbar {

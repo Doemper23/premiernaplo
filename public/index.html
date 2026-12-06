@@ -5,13 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="robots" content="noindex, nofollow" />
   <title>Premiernapló</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎬</text></svg>" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <meta name="theme-color" content="#0f1117" />
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
   <div id="login" class="login hidden">
     <form id="loginForm" class="login-card">
-      <div class="brand big">🎬 Premiernapló</div>
+      <div class="brand big"><img src="/icon.svg" alt="" class="logo" /> Premiernapló</div>
       <p class="muted">A mozi heti premierjei, a social media és marketing csapatnak.</p>
       <label>Jelszó <input id="password" type="password" autocomplete="current-password" required autofocus /></label>
       <button class="btn primary" type="submit">Belépés</button>
@@ -21,7 +24,7 @@
 
   <div id="app" class="hidden">
     <header class="topbar">
-      <a class="brand" href="#/">🎬 Premiernapló</a>
+      <a class="brand" href="#/"><img src="/icon.svg" alt="" class="logo" /> Premiernapló</a>
       <nav>
         <a href="#/" data-route="premierek">Premierek</a>
         <a href="#/onboarding" data-route="onboarding">Onboarding</a>

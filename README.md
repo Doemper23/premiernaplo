@@ -1,5 +1,7 @@
 # Premiernapló
 
+Élő cím: https://premiernaplo.domapp.link (tartalék: https://premiernaplo.netlify.app)
+
 Belső webapp a mozi heti premierjeinek előre tervezéséhez (social media és marketing csapat).
 
 - **Premierek**: mindig a következő 3 premierhét (csütörtök). Plakát, magyar és eredeti cím, forgalmazó, magyar zsánerek, rövid plot, AI által javasolt kiemelések és posztötletek, forgalmazói anyagok gombjai, „utolsó forgalmazói frissítés” (YouTube RSS alapján, best effort).
