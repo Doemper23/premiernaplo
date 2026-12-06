@@ -303,11 +303,12 @@ details.ownonly summary { cursor: pointer; color: var(--muted); }
 .chip-year { flex: 0 0 auto; align-self: center; font-size: 0.72rem; font-weight: 700; color: var(--gold); padding: 0 0.2rem; }
 
 /* ETELE Cinema logó */
-.brand .etele { height: 16px; width: auto; display: block; }
+.brand .etele { height: 32px; width: auto; display: block; }
 .brand-sep { width: 1px; height: 1.2em; background: var(--line); margin: 0 0.25em; }
 .brand-login { flex-direction: column; align-items: flex-start; gap: 0.6rem; }
-.brand-login .etele { height: 22px; max-width: 100%; }
+.brand-login { align-items: center; width: 100%; }
+.brand-login .etele { height: 64px; max-width: 100%; }
 @media (max-width: 700px) {
-  .brand .etele { height: 10px; }
+  .brand .etele { height: 26px; }
   .topbar .brand { font-size: 0.95rem; max-width: 100%; }
 }
