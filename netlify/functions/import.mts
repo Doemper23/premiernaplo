@@ -2,7 +2,6 @@ import type { Config } from "@netlify/functions";
 import { requireRole } from "../../src/lib/auth.ts";
 import { mergeFilms, readWorkbook, rowsToFilms } from "../../src/lib/parse.ts";
 import { loadFilms, saveFilms } from "../../src/lib/store.ts";
-import { addDays, nextThursday, todayBudapest } from "../../src/lib/dates.ts";
 
 // POST /api/import (admin) – a kérés törzse maga az .xlsx fájl.
 // Import után automatikusan elindítja az AI-gazdagítást a következő hetek még fel nem dolgozott filmjeire.
@@ -22,19 +21,8 @@ export default async (req: Request) => {
   const { films, summary } = mergeFilms(await loadFilms(), parsed);
   await saveFilms(films);
 
-  const autoAi = new URL(req.url).searchParams.get("ai") !== "0";
-  let aiStarted = false;
-  if (autoAi) {
-    const from = nextThursday(addDays(todayBudapest(), -6)); // az aktuális hét is
-    const to = addDays(nextThursday(todayBudapest()), 7 * 5);
-    const r = await fetch(new URL("/api/enrich", req.url), {
-      method: "POST",
-      headers: { cookie: req.headers.get("cookie") ?? "", "content-type": "application/json" },
-      body: JSON.stringify({ from, to, mode: "missing" }),
-    }).catch(() => null);
-    aiStarted = !!r && r.status === 202;
-  }
-  return Response.json({ ok: true, summary, aiStarted });
+  // az AI nem indul automatikusan (költség): az adminban gombnyomásra fut
+  return Response.json({ ok: true, summary });
 };
 
 export const config: Config = { path: "/api/import", method: "POST" };

@@ -8,7 +8,7 @@ import { loadAi, loadFilms, loadReleases, saveAi, type Film } from "../../src/li
 // body: { ids?: string[] } vagy { from, to, mode: "missing" | "all" | "posters" }
 // "posters": AI nélkül, csak a hiányzó plakátokat keresi meg újra (gyors, nincs AI-költség)
 // Az eredmények az ai/<id> kulcsokra kerülnek; a felület ezeket olvassa vissza.
-const MAX_FILMS = 24;
+const MAX_FILMS = 15;
 const CONCURRENCY = 3;
 
 export default async (req: Request) => {

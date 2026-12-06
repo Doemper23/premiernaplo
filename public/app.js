@@ -451,7 +451,7 @@ function bindReleases(root) {
       tr.outerHTML = relRow(r.row);
       bindReleases(root);
       filter();
-      toast(r.aiStarted ? "Felvéve a műsorra, az AI elindult" : "Mentve");
+      toast(r.added ? "Felvéve a műsorra. Az adatait az „AI: hiányzók kitöltése” gomb gyűjti össze." : "Mentve");
     } catch (e) {
       input.checked = !input.checked;
       tr.classList.remove("busy");
@@ -532,7 +532,7 @@ async function renderAdmin() {
     </div>
     <p class="muted">Forrás: <a target="_blank" rel="noopener" href="https://filmforgalmazok.hu/category/megjelenesek/">filmforgalmazok.hu – megjelenések</a>.
     A <b>Játsszuk</b> pipa dönti el, hogy a film az ETELE Cinema műsoros filmjeként jelenik-e meg a Premierek oldalon (a többi szürkén, „nem veszi műsorra” jelöléssel).
-    Új film bepipálásakor az AI automatikusan összegyűjti az adatait. A <b>Kiemelt</b> pipa csak műsorra vett filmnél állítható. Az időtávot lent, a „hét előre” választóval módosíthatod.</p>
+    Új film bepipálása után az adatait az „AI: hiányzók kitöltése” gomb gyűjti össze (az AI költséges, ezért csak gombnyomásra fut). A <b>Kiemelt</b> pipa csak műsorra vett filmnél állítható. Az időtávot lent, a „hét előre” választóval módosíthatod.</p>
     <div id="syncResult" class="small">${
       data.releases
         ? `Utolsó szinkron: <b>${esc(fmtDateTime(data.releases.syncedAt))}</b> · ${esc(data.releases.sourceTitle)} · ${data.releases.count} film`
@@ -548,7 +548,6 @@ async function renderAdmin() {
       <input type="file" id="file" accept=".xlsx" />
       <div>📄 Fájl kiválasztása vagy ide húzása</div>
     </div>
-    <label class="switch"><input type="checkbox" id="autoAi" checked /> Import után az AI töltse ki a következő 5 hét hiányzó filmjeit</label>
     <div id="importResult"></div>
   </section>
 
@@ -557,12 +556,12 @@ async function renderAdmin() {
       <h2>Filmek és kiemelések <span class="muted small">(${esc(fmtShort(from))} – ${esc(fmtShort(to))}, összesen ${data.total} film az adatbázisban)</span></h2>
       <div class="btns">
         <select id="adminWeeks" title="Időtáv">${[8, 16, 26, 52].map((n) => `<option value="${n}" ${n === (state.adminWeeks ?? 8) ? "selected" : ""}>${n} hét előre</option>`).join("")}</select>
-        <button class="btn small" id="aiMissing">AI: hiányzók kitöltése</button>
+        <button class="btn small" id="aiMissing">AI: hiányzók kitöltése (következő 3 hét)</button>
         <button class="btn small ghost" id="aiAll">AI: mind újragenerálása (következő 3 hét)</button>
         <button class="btn small ghost" id="aiPosters" title="AI nélkül, ingyenes: a kész filmek hiányzó plakátjait keresi meg újra">Hiányzó plakátok pótlása</button>
       </div>
     </div>
-    <p class="muted small">Az AI a webet is átnézi, filmenként 1–3 perc. Amíg dolgozik, csak az állapotsáv frissül; az oldal akkor töltődik újra, amikor minden film elkészült.</p>
+    <p class="muted small">Az AI a webet is átnézi, filmenként 1–3 perc, és Netlify-kreditbe kerül, ezért csak gombnyomásra, a műsorra vett filmekre fut. Amíg dolgozik, csak az állapotsáv frissül; az oldal akkor töltődik újra, amikor minden film elkészült.</p>
     <div id="aiProgress" class="progress hidden"></div>
     <div class="tablewrap"><table class="admin">
       <thead><tr><th>Hét</th><th>Film</th><th>Forgalmazó</th><th>Kiemelés</th><th>AI</th><th></th></tr></thead>
@@ -582,11 +581,11 @@ async function renderAdmin() {
     const out = $("#importResult");
     out.innerHTML = `<div class="loading">Feldolgozás: ${esc(file.name)}…</div>`;
     try {
-      const r = await api(`/api/import?ai=${$("#autoAi").checked ? 1 : 0}`, { method: "POST", body: file });
+      const r = await api(`/api/import`, { method: "POST", body: file });
       const s = r.summary;
       out.innerHTML = `<div class="ok-box">✔ Kész: ${s.added} új, ${s.updated} frissítve, ${s.removed} törölve, ${s.kept} régi megtartva. Időszak: ${esc(
         s.range?.[0],
-      )} – ${esc(s.range?.[1])}. ${r.aiStarted ? "Az AI-feldolgozás elindult a háttérben." : ""}
+      )} – ${esc(s.range?.[1])}. Az AI-adatokat az „AI: hiányzók kitöltése” gombbal kérheted.
       ${s.removedTitles.length ? `<details><summary>Törölt filmek</summary><ul>${s.removedTitles.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></details>` : ""}</div>`;
       distCache = null;
       setTimeout(renderAdmin, 1500);
@@ -612,7 +611,7 @@ async function renderAdmin() {
   };
   $("#adminWeeks").onchange = (e) => ((state.adminWeeks = +e.target.value), renderAdmin());
   const w = weekRange();
-  $("#aiMissing").onclick = () => enrich({ from, to, mode: "missing" }, "AI elindítva a hiányzó filmekre");
+  $("#aiMissing").onclick = () => enrich({ from: w[0], to: w[2], mode: "missing" }, "AI elindítva a hiányzó filmekre");
   $("#aiAll").onclick = () =>
     confirm("Újragenerálja a következő 3 hét összes filmjének AI-adatait? (A kézi javítások megmaradnak.)") &&
     enrich({ from: w[0], to: w[2], mode: "all" }, "AI újragenerálás elindítva");

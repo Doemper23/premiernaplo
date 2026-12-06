@@ -5,7 +5,7 @@ import type { AiResult, Film } from "./store.ts";
 import { imdbId, type Release } from "./releases.ts";
 import { getDistributor } from "./distributors.ts";
 
-const DEFAULT_MODEL = "claude-opus-5-5";
+const DEFAULT_MODEL = "claude-sonnet-5-5";
 
 function model(): string {
   return (globalThis as any).Netlify?.env?.get("AI_MODEL") || process.env.AI_MODEL || DEFAULT_MODEL;
@@ -187,8 +187,8 @@ export async function findPoster(opts: { imdb: string | null; tmdbUrl: string | 
 export async function enrichFilm(f: Film, release: Release | null = null): Promise<AiResult> {
   const client = new Anthropic();
   const full: Tools = [
-    { type: "web_search_20260318", name: "web_search", max_uses: 6 } as any,
-    { type: "web_fetch_20260318", name: "web_fetch", max_uses: 4 } as any,
+    { type: "web_search_20260318", name: "web_search", max_uses: 3 } as any,
+    { type: "web_fetch_20260318", name: "web_fetch", max_uses: 2 } as any,
   ];
   let text: string;
   try {

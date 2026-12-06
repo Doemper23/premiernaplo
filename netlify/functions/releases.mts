@@ -7,7 +7,7 @@ import { isFeatured, loadFilms, loadReleases, saveFilms, type Film } from "../..
 
 // GET   /api/releases?from=…&to=… (admin) – a hivatalos lista sorai az ETELE-státusszal
 // PATCH /api/releases/:rid (admin)        – { played?: boolean, featured?: boolean }
-//   played=true  → ha még nincs a listánkon, felvesszük (és indul az AI); ha ki volt zárva, visszavesszük
+//   played=true  → ha még nincs a listánkon, felvesszük (az AI-t az admin gombja indítja); ha ki volt zárva, visszavesszük
 //   played=false → az Excelből jött filmet kizárjuk; a hivatalos listából felvettet töröljük
 //   featured     → a film kiemelése (csak műsorra vett filmnél)
 function rowOf(r: Release, f: Film | undefined) {
@@ -78,14 +78,7 @@ export default async (req: Request, context: Context) => {
     }
     await saveFilms(films);
 
-    if (startAi) {
-      await fetch(new URL("/api/enrich", req.url), {
-        method: "POST",
-        headers: { cookie: req.headers.get("cookie") ?? "", "content-type": "application/json" },
-        body: JSON.stringify({ ids: [startAi] }),
-      }).catch(() => null);
-    }
-    return Response.json({ ok: true, row: rowOf(r, f), aiStarted: !!startAi });
+    return Response.json({ ok: true, row: rowOf(r, f), added: !!startAi });
   }
 
   const u = new URL(req.url);
