@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Premiernapló</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎬</text></svg>" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div id="login" class="login hidden">
+    <form id="loginForm" class="login-card">
+      <div class="brand big">🎬 Premiernapló</div>
+      <p class="muted">A mozi heti premierjei, a social media és marketing csapatnak.</p>
+      <label>Jelszó <input id="password" type="password" autocomplete="current-password" required autofocus /></label>
+      <button class="btn primary" type="submit">Belépés</button>
+      <p id="loginError" class="error"></p>
+    </form>
+  </div>
+
+  <div id="app" class="hidden">
+    <header class="topbar">
+      <a class="brand" href="#/">🎬 Premiernapló</a>
+      <nav>
+        <a href="#/" data-route="premierek">Premierek</a>
+        <a href="#/onboarding" data-route="onboarding">Onboarding</a>
+        <a href="#/forgalmazok" data-route="forgalmazok">Forgalmazók</a>
+        <a href="#/admin" data-route="admin" class="admin-only hidden">Admin</a>
+      </nav>
+      <div class="topbar-right">
+        <span id="roleBadge" class="pill"></span>
+        <button id="logout" class="btn ghost small">Kilépés</button>
+      </div>
+    </header>
+    <main id="view"></main>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
