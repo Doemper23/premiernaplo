@@ -111,10 +111,10 @@ function start(role) {
 
 if (ADMIN) {
   document.title = "Premiernapló – Admin";
-  $(".brand", $("#login")).insertAdjacentHTML("beforeend", ` <span class="pill admin-pill">Admin</span>`);
+  $(".brand > span:last-child", $("#login")).insertAdjacentHTML("beforeend", ` <span class="pill admin-pill">Admin</span>`);
   $("#login p.muted").textContent = "Az admin felülethez külön, admin jelszóval kell belépni.";
   $("#app .brand").setAttribute("href", "#/");
-  $("#app .brand").insertAdjacentHTML("beforeend", ` <span class="pill admin-pill">Admin</span>`);
+  $("#app .brand > span:last-child").insertAdjacentHTML("beforeend", ` <span class="pill admin-pill">Admin</span>`);
   $(".topbar-right").insertAdjacentHTML("afterbegin", `<a class="btn ghost small" href="/" target="_blank" rel="noopener">Az app ↗</a>`);
 }
 

@@ -301,3 +301,13 @@ details.ownonly summary { cursor: pointer; color: var(--muted); }
 .archive-banner { display: flex; justify-content: space-between; align-items: center; gap: 0.8rem; flex-wrap: wrap; background: var(--panel2); border: 1px solid var(--line); border-left: 3px solid var(--gold); border-radius: 10px; padding: 0.7rem 1rem; margin-bottom: 0.8rem; }
 .archive-foot { display: flex; justify-content: center; gap: 0.6rem; margin: 2rem 0 1rem; }
 .chip-year { flex: 0 0 auto; align-self: center; font-size: 0.72rem; font-weight: 700; color: var(--gold); padding: 0 0.2rem; }
+
+/* ETELE Cinema logó */
+.brand .etele { height: 16px; width: auto; display: block; }
+.brand-sep { width: 1px; height: 1.2em; background: var(--line); margin: 0 0.25em; }
+.brand-login { flex-direction: column; align-items: flex-start; gap: 0.6rem; }
+.brand-login .etele { height: 22px; max-width: 100%; }
+@media (max-width: 700px) {
+  .brand .etele { height: 10px; }
+  .topbar .brand { font-size: 0.95rem; max-width: 100%; }
+}
