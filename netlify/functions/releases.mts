@@ -23,7 +23,7 @@ function rowOf(r: Release, f: Film | undefined) {
 }
 
 export default async (req: Request, context: Context) => {
-  const deny = requireRole(req, "admin");
+  const deny = await requireRole(req, "admin");
   if (deny) return deny;
   const doc = await loadReleases();
   if (!doc) return Response.json({ error: "A hivatalos lista még nincs szinkronizálva." }, { status: 409 });

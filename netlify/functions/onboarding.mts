@@ -9,11 +9,11 @@ const MAX = 300_000;
 
 export default async (req: Request) => {
   if (req.method === "GET") {
-    const deny = requireRole(req, "user");
+    const deny = await requireRole(req, "user");
     if (deny) return deny;
     return Response.json((await loadOnboarding()) ?? { html: null, updatedAt: null });
   }
-  const deny = requireRole(req, "admin");
+  const deny = await requireRole(req, "admin");
   if (deny) return deny;
   if (req.method === "DELETE") {
     await saveOnboarding(null);

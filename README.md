@@ -20,7 +20,6 @@ Belső webapp a mozi heti premierjeinek előre tervezéséhez (social media és 
 
 | Név | Leírás |
 |---|---|
-| `APP_PASSWORD` | a kollégák közös jelszava |
 | `ADMIN_PASSWORD` | admin jelszó |
 | `SESSION_SECRET` | hosszú véletlen szöveg (süti aláírás) |
 | `AI_MODEL` | opcionális, pl. `claude-opus-5-5` drágább, alaposabb futáshoz |
@@ -28,7 +27,7 @@ Belső webapp a mozi heti premierjeinek előre tervezéséhez (social media és 
 
 Megjegyzés: a filmforgalmazok.hu .xls olvasásához az `xlsx@0.18.5` npm csomagot használjuk. Ennek ismert sebezhetőségei vannak rosszindulatú fájlokra (prototype pollution, ReDoS); itt csak az admin által indított, ismert forrásból jövő fájlt dolgozza fel.
 
-Jelszócsere után új deploy kell. A `SESSION_SECRET` cseréje mindenkit kiléptet.
+A **kollégák közös jelszava** a domapp.link jelszótárában van (Supabase `app_gates`, app = `premiernaplo`), és a https://domapp.link fogaskerekén cserélhető (kikapcsolni nem lehet); csere után a régi belépések kb. 1 percen belül kiesnek, deploy nem kell. 10 hibás próbálkozás után 15 perc lezárás. Az admin jelszó cseréje után új deploy kell. A `SESSION_SECRET` cseréje mindenkit kiléptet.
 
 A forgalmazói belépési adatok **nincsenek** a repóban: az admin felületen kell megadni őket, a Blobs tárolóban élnek.
 

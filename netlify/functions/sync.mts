@@ -5,7 +5,7 @@ import { loadFilms, saveReleases } from "../../src/lib/store.ts";
 
 // POST /api/sync-releases (admin) – a hivatalos megjelenési lista frissítése a filmforgalmazok.hu-ról
 export default async (req: Request) => {
-  const deny = requireRole(req, "admin");
+  const deny = await requireRole(req, "admin");
   if (deny) return deny;
   try {
     const doc = await fetchLatestReleases();

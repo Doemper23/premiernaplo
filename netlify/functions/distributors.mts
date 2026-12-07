@@ -7,7 +7,7 @@ import { loadCredentials, saveCredentials, type Credentials } from "../../src/li
 // PUT /api/distributors (admin) – belépési adatok mentése: { [key]: { lines: string[] } }
 export default async (req: Request) => {
   if (req.method === "PUT") {
-    const deny = requireRole(req, "admin");
+    const deny = await requireRole(req, "admin");
     if (deny) return deny;
     const body = (await req.json().catch(() => null)) as Credentials | null;
     if (!body || typeof body !== "object") return Response.json({ error: "Hibás adat" }, { status: 400 });
@@ -19,7 +19,7 @@ export default async (req: Request) => {
     await saveCredentials(clean);
     return Response.json({ ok: true });
   }
-  const deny = requireRole(req, "user");
+  const deny = await requireRole(req, "user");
   if (deny) return deny;
   const creds = await loadCredentials();
   return Response.json({
