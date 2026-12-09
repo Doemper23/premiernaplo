@@ -12,7 +12,7 @@ const MAX_FILMS = 15;
 const CONCURRENCY = 3;
 
 export default async (req: Request) => {
-  const deny = requireRole(req, "admin");
+  const deny = await requireRole(req, "admin");
   if (deny) return;
   const body = (await req.json().catch(() => ({}))) as { ids?: string[]; from?: string; to?: string; mode?: string; force?: boolean };
   const films = await loadFilms();

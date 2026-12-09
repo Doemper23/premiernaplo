@@ -10,7 +10,7 @@ import { matchReleases } from "../../src/lib/releases.ts";
 // PATCH /api/films/:id (admin) – kiemelés és kézi felülírások
 export default async (req: Request, context: Context) => {
   if (req.method === "PATCH") {
-    const deny = requireRole(req, "admin");
+    const deny = await requireRole(req, "admin");
     if (deny) return deny;
     const id = context.params.id;
     const body = (await req.json().catch(() => ({}))) as Partial<Pick<Film, "featuredOverride" | "manual">>;
@@ -34,7 +34,7 @@ export default async (req: Request, context: Context) => {
     return Response.json({ ok: true, film: f });
   }
 
-  const deny = requireRole(req, "user");
+  const deny = await requireRole(req, "user");
   if (deny) return deny;
   const u = new URL(req.url);
   const from = u.searchParams.get("from") ?? "0000-00-00";
