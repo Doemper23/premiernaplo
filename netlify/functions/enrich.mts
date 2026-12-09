@@ -2,11 +2,11 @@ import type { Config } from "@netlify/functions";
 import { requireRole } from "../../src/lib/auth.ts";
 import { enrichFilm, findPoster } from "../../src/lib/enrich.ts";
 import { matchReleases } from "../../src/lib/releases.ts";
-import { loadAi, loadFilms, loadReleases, saveAi, type Film } from "../../src/lib/store.ts";
+import { loadAi, loadFilms, loadPosters, loadReleases, saveAi, savePosters, type Film } from "../../src/lib/store.ts";
 
 // Háttérfüggvény (max. 15 perc). POST /api/enrich (admin)
 // body: { ids?: string[] } vagy { from, to, mode: "missing" | "all" | "posters" }
-// "posters": AI nélkül, csak a hiányzó plakátokat keresi meg újra (gyors, nincs AI-költség)
+// "posters": AI nélkül plakátot keres (TMDB API, ha van TMDB_API_KEY) – ingyenes, a műsorra vett filmekre; force: újrakeresi a meglévőket is
 // Az eredmények az ai/<id> kulcsokra kerülnek; a felület ezeket olvassa vissza.
 const MAX_FILMS = 15;
 const CONCURRENCY = 3;
@@ -14,20 +14,40 @@ const CONCURRENCY = 3;
 export default async (req: Request) => {
   const deny = requireRole(req, "admin");
   if (deny) return;
-  const body = (await req.json().catch(() => ({}))) as { ids?: string[]; from?: string; to?: string; mode?: string };
+  const body = (await req.json().catch(() => ({}))) as { ids?: string[]; from?: string; to?: string; mode?: string; force?: boolean };
   const films = await loadFilms();
   const releases = await loadReleases();
   const matches = releases ? matchReleases(films, releases.rows) : new Map();
 
   if (body.mode === "posters") {
-    const inRange = films.filter((f) => f.week >= (body.from ?? "") && f.week <= (body.to ?? "9999") && !f.manual?.posterUrl && !f.excluded);
-    for (const f of inRange) {
-      const ai = await loadAi(f.id);
-      if (ai?.status !== "done" || !ai.data || ai.data.poster_url) continue;
-      const r = matches.get(f.id) ?? null;
-      const poster = await findPoster({ imdb: r?.imdb ?? ai.data.imdb_url, tmdbUrl: ai.data.tmdb_url, aiPoster: null });
-      if (poster) await saveAi(f.id, { ...ai, data: { ...ai.data, poster_url: poster } });
-    }
+    // AI nélkül, minden műsorra vett filmre, amelynek még nincs plakátja (vagy force esetén újra)
+    const posters = await loadPosters();
+    const list = films.filter(
+      (f) =>
+        !f.excluded &&
+        !f.manual?.posterUrl &&
+        (body.ids?.length ? body.ids.includes(f.id) : f.week >= (body.from ?? "") && f.week <= (body.to ?? "9999")) &&
+        (body.force || !posters[f.id]),
+    );
+    let i = 0;
+    const work = async () => {
+      while (i < list.length) {
+        const f = list[i++];
+        const ai = await loadAi(f.id);
+        const r = matches.get(f.id) ?? null;
+        const hit = await findPoster({
+          imdb: r?.imdb ?? ai?.data?.imdb_url ?? null,
+          tmdbUrl: ai?.data?.tmdb_url ?? null,
+          aiPoster: ai?.data?.poster_url ?? null,
+          title: r?.titleOrig ?? f.titleEn,
+          year: f.week.slice(0, 4),
+        });
+        if (hit) posters[f.id] = { ...hit, at: new Date().toISOString() };
+        else console.log("nincs plakát:", f.id, f.titleEn);
+      }
+    };
+    await Promise.all(Array.from({ length: 4 }, work));
+    await savePosters(posters);
     return;
   }
 

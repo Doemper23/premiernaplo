@@ -3,6 +3,7 @@ import { requireRole } from "../../src/lib/auth.ts";
 import { getDistributor } from "../../src/lib/distributors.ts";
 import { filmId } from "../../src/lib/parse.ts";
 import { matchReleases, type Release } from "../../src/lib/releases.ts";
+import { startEnrich } from "../../src/lib/jobs.ts";
 import { isFeatured, loadFilms, loadReleases, saveFilms, type Film } from "../../src/lib/store.ts";
 
 // GET   /api/releases?from=…&to=… (admin) – a hivatalos lista sorai az ETELE-státusszal
@@ -77,6 +78,7 @@ export default async (req: Request, context: Context) => {
       f.featuredOverride = body.featured;
     }
     await saveFilms(films);
+    if (startAi) await startEnrich(req, { mode: "posters", ids: [startAi] });
 
     return Response.json({ ok: true, row: rowOf(r, f), added: !!startAi });
   }

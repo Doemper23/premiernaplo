@@ -24,7 +24,7 @@ Belső webapp a mozi heti premierjeinek előre tervezéséhez (social media és 
 | `ADMIN_PASSWORD` | admin jelszó |
 | `SESSION_SECRET` | hosszú véletlen szöveg (süti aláírás) |
 | `AI_MODEL` | opcionális, pl. `claude-opus-5-5` drágább, alaposabb futáshoz |
-| `TMDB_API_KEY` | opcionális, ingyenes TMDB API-kulcs: megbízhatóbb (magyar) plakátok. Nélküle a TMDB/IMDb oldal og:image képét használja. |
+| `TMDB_API_KEY` | **a plakátokhoz szükséges**: TMDB API-kulcs (v3 kulcs vagy v4 olvasási token). A szerverről a TMDB és az IMDb weboldala nem ad plakátot, az API igen; a magyar plakátot előnyben részesíti. A TMDB feltételei szerint üzleti célú használathoz külön megállapodás kellhet, és a forrást fel kell tüntetni (az app alján szerepel). |
 
 Megjegyzés: a filmforgalmazok.hu .xls olvasásához az `xlsx@0.18.5` npm csomagot használjuk. Ennek ismert sebezhetőségei vannak rosszindulatú fájlokra (prototype pollution, ReDoS); itt csak az admin által indított, ismert forrásból jövő fájlt dolgozza fel.
 

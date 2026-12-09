@@ -151,36 +151,87 @@ async function isImage(url: string): Promise<boolean> {
   }
 }
 
-/** Plakátjelöltek sorrendben: TMDB API (ha van kulcs) → TMDB oldal → IMDb oldal → az AI által talált URL. */
-export async function findPoster(opts: { imdb: string | null; tmdbUrl: string | null; aiPoster: string | null }): Promise<string | null> {
-  const candidates: string[] = [];
+export interface PosterHit {
+  url: string;
+  source: string;
+  hu: boolean; // magyar nyelvű plakát-e
+}
+
+/** TMDB API hívás. A kulcs lehet v3 API-kulcs vagy v4 olvasási token (eyJ…). */
+async function tmdb(path: string, params: Record<string, string> = {}): Promise<any | null> {
   const key = env("TMDB_API_KEY");
-  const tt = imdbId(opts.imdb);
-  if (key && tt) {
-    try {
-      const r = await fetch(`https://api.themoviedb.org/3/find/${tt}?external_source=imdb_id&language=hu-HU&api_key=${key}`);
-      const j: any = r.ok ? await r.json() : null;
-      const p = j?.movie_results?.[0]?.poster_path;
-      if (p) candidates.push(`https://image.tmdb.org/t/p/w500${p}`);
-    } catch {
-      /* tovább a következő forrásra */
+  if (!key) return null;
+  const u = new URL(`https://api.themoviedb.org/3${path}`);
+  for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
+  const bearer = key.startsWith("eyJ");
+  if (!bearer) u.searchParams.set("api_key", key);
+  try {
+    const r = await fetch(u, {
+      headers: { accept: "application/json", ...(bearer ? { authorization: `Bearer ${key}` } : {}) },
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!r.ok) {
+      console.error("TMDB", path, r.status);
+      return null;
     }
+    return await r.json();
+  } catch (e) {
+    console.error("TMDB", path, e);
+    return null;
   }
+}
+
+const W500 = "https://image.tmdb.org/t/p/w500";
+
+/** TMDB API: a film azonosítása (TMDB link → IMDb-azonosító → cím alapján), majd magyar plakát előnyben. */
+async function tmdbPoster(o: { imdb: string | null; tmdbUrl: string | null; title: string | null; year: string | null }): Promise<PosterHit | null> {
+  let id: string | number | undefined = o.tmdbUrl?.match(/themoviedb\.org\/movie\/(\d+)/)?.[1];
+  const tt = imdbId(o.imdb);
+  if (!id && tt) id = (await tmdb(`/find/${tt}`, { external_source: "imdb_id" }))?.movie_results?.[0]?.id;
+  if (!id && o.title) {
+    const q = { query: o.title, include_adult: "false" };
+    id =
+      (o.year && (await tmdb("/search/movie", { ...q, year: o.year }))?.results?.[0]?.id) ||
+      (await tmdb("/search/movie", q))?.results?.[0]?.id;
+  }
+  if (!id) return null;
+  const imgs = await tmdb(`/movie/${id}/images`, { include_image_language: "hu,null,en" });
+  const hu = (imgs?.posters ?? []).find((p: any) => p.iso_639_1 === "hu");
+  if (hu?.file_path) return { url: W500 + hu.file_path, source: "TMDB", hu: true };
+  const m = await tmdb(`/movie/${id}`, { language: "hu-HU" });
+  if (m?.poster_path) return { url: W500 + m.poster_path, source: "TMDB", hu: false };
+  const any = imgs?.posters?.[0]?.file_path;
+  return any ? { url: W500 + any, source: "TMDB", hu: false } : null;
+}
+
+/** Plakát: TMDB API (ha van kulcs) → TMDB oldal → IMDb oldal → az AI által talált URL. Csak valóban betölthető kép. */
+export async function findPoster(opts: {
+  imdb: string | null;
+  tmdbUrl: string | null;
+  aiPoster: string | null;
+  title?: string | null;
+  year?: string | null;
+}): Promise<PosterHit | null> {
+  const api = await tmdbPoster({ imdb: opts.imdb, tmdbUrl: opts.tmdbUrl, title: opts.title ?? null, year: opts.year ?? null });
+  if (api && (await isImage(api.url))) return api;
+  const candidates: PosterHit[] = [];
+  const tt = imdbId(opts.imdb);
   if (opts.tmdbUrl && /themoviedb\.org\/(movie|tv)\/\d+/.test(opts.tmdbUrl)) {
     const u = new URL(opts.tmdbUrl);
     u.searchParams.set("language", "hu-HU");
     const html = await getText(u.toString());
     const og = html && ogImage(html);
     const img = og && tmdbImage(og);
-    if (img) candidates.push(img);
+    if (img) candidates.push({ url: img, source: "TMDB oldal", hu: false });
   }
   if (tt) {
     const html = await getText(`https://www.imdb.com/title/${tt}/`);
     const og = html && ogImage(html);
-    if (og && /^https:\/\/m\.media-amazon\.com\//.test(og)) candidates.push(og.replace(/\._V1_.*\.(jpg|png)$/i, "._V1_SX500.$1"));
+    if (og && /^https:\/\/m\.media-amazon\.com\//.test(og))
+      candidates.push({ url: og.replace(/\._V1_.*\.(jpg|png)$/i, "._V1_SX500.$1"), source: "IMDb", hu: false });
   }
-  if (opts.aiPoster) candidates.push(tmdbImage(opts.aiPoster) ?? opts.aiPoster);
-  for (const c of [...new Set(candidates)]) if (await isImage(c)) return c;
+  if (opts.aiPoster) candidates.push({ url: tmdbImage(opts.aiPoster) ?? opts.aiPoster, source: "AI", hu: false });
+  for (const c of candidates) if (await isImage(c.url)) return c;
   return null;
 }
 
@@ -216,6 +267,15 @@ export async function enrichFilm(f: Film, release: Release | null = null): Promi
     sources: arr(j.sources).filter((s) => /^https?:\/\//.test(s)).slice(0, 12),
   };
   if (!data.imdb_url && release?.imdb) data.imdb_url = release.imdb;
-  data.poster_url = await findPoster({ imdb: release?.imdb ?? data.imdb_url, tmdbUrl: data.tmdb_url, aiPoster: data.poster_url });
+  data.poster_url =
+    (
+      await findPoster({
+        imdb: release?.imdb ?? data.imdb_url,
+        tmdbUrl: data.tmdb_url,
+        aiPoster: data.poster_url,
+        title: release?.titleOrig ?? f.titleEn,
+        year: f.week.slice(0, 4),
+      })
+    )?.url ?? null;
   return { status: "done", updatedAt: new Date().toISOString(), model: model(), data };
 }

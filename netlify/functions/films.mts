@@ -1,6 +1,6 @@
 import type { Config, Context } from "@netlify/functions";
 import { requireRole } from "../../src/lib/auth.ts";
-import { loadAi, loadFilms, loadReleases, saveFilms, type Film } from "../../src/lib/store.ts";
+import { loadAi, loadFilms, loadPosters, loadReleases, saveFilms, type Film } from "../../src/lib/store.ts";
 import { getDistributor } from "../../src/lib/distributors.ts";
 import { matchReleases } from "../../src/lib/releases.ts";
 
@@ -57,7 +57,7 @@ export default async (req: Request, context: Context) => {
     });
   }
 
-  const releases = await loadReleases();
+  const [releases, posters] = await Promise.all([loadReleases(), loadPosters()]);
   const matches = releases ? matchReleases(films, releases.rows) : new Map();
   // a kizárt filmek megjelenése is a „nem műsorra vett” sorok közé kerül
   const used = new Set([...matches].filter(([fid]) => !films.find((f) => f.id === fid)?.excluded).map(([, r]) => r.rid));
@@ -71,7 +71,9 @@ export default async (req: Request, context: Context) => {
       distributorName: getDistributor(f.distributor)?.name ?? f.distributorRaw,
       ai: ai[i],
       release: matches.get(f.id) ?? null,
+      poster: posters[f.id] ?? null,
     })),
+    tmdbKey: !!((globalThis as any).Netlify?.env?.get("TMDB_API_KEY") || process.env.TMDB_API_KEY),
     others,
     releases: releases ? { syncedAt: releases.syncedAt, source: releases.source, sourceTitle: releases.sourceTitle, count: releases.rows.length } : null,
     total: films.length,

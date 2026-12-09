@@ -312,3 +312,6 @@ details.ownonly summary { cursor: pointer; color: var(--muted); }
   .brand .etele { height: 26px; }
   .topbar .brand { font-size: 0.95rem; max-width: 100%; }
 }
+.postnote { margin: 0.4rem 0 0; font-size: 0.75rem; line-height: 1.3; }
+.ok-line { color: var(--ok); }
+.tmdb-credit { text-align: center; font-size: 0.72rem; margin: 0 0 1.5rem; opacity: 0.8; }

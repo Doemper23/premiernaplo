@@ -159,7 +159,8 @@ function filmView(f) {
   return {
     titleHu: m.titleHu || r.titleHu || ai.title_hu || f.titleHu,
     titleEn: m.titleEn || r.titleOrig || ai.title_en || f.titleEn,
-    poster: m.posterUrl || ai.poster_url,
+    poster: m.posterUrl || f.poster?.url || ai.poster_url,
+    posterForeign: !m.posterUrl && !!f.poster && !f.poster.hu,
     genres: m.genresHu ? m.genresHu.split(",").map((s) => s.trim()).filter(Boolean) : ai.genres_hu?.length ? ai.genres_hu : null,
     plot: m.plotHu || ai.plot_hu,
     highlights: m.highlights ? m.highlights.split("\n").map((s) => s.replace(/^[-•*]\s*/, "").trim()).filter(Boolean) : ai.highlights ?? [],
@@ -232,7 +233,9 @@ function filmRow(f, ph, dm) {
     </div>
     <div class="row-body">
       <div class="body-grid">
-        <div class="big-poster">${posterImg(v.poster, v.titleHu)}</div>
+        <div class="big-poster">${posterImg(v.poster, v.titleHu)}${
+          v.posterForeign ? `<p class="muted small postnote">Nem magyar plakát: csak tájékoztató, a kampányhoz a forgalmazó anyagát használd.</p>` : ""
+        }</div>
         <div class="details">
           ${f.note ? `<div class="teamnote"><b>Csapat megjegyzése:</b> ${esc(f.note)}</div>` : ""}
           ${v.plot ? `<p class="plot">${esc(v.plot)}</p>` : `<p class="muted">Még nincs tartalom. Az admin oldalon az AI kitöltheti.</p>`}
@@ -422,8 +425,9 @@ async function renderPremieres(archive = false) {
         <a class="btn small" href="#/">← Vissza az aktuális hetekhez</a>
       </div>`
     : `<div class="archive-link"><a href="#/archiv">Korábbi hetek megtekintése</a></div>`;
+  const credit = `<p class="muted small tmdb-credit">A plakátok és filmadatok egy része a <a href="https://www.themoviedb.org/" target="_blank" rel="noopener">TMDB</a> adatbázisából származik. A TMDB nem támogatja és nem hagyta jóvá ezt az alkalmazást.</p>`;
   view.innerHTML =
-    header + (sections || `<div class="empty">${archive ? "Ebben az időszakban nincs lefutott premier." : "Nincs elérhető premier."}</div>`) + footer;
+    header + (sections || `<div class="empty">${archive ? "Ebben az időszakban nincs lefutott premier." : "Nincs elérhető premier."}</div>`) + footer + credit;
   window.scrollTo(0, scrollY);
   bindRows(view);
   view.querySelectorAll(".weekjump .chip").forEach(
@@ -596,9 +600,15 @@ async function renderAdmin(section = "releases") {
       <div class="btns">
         <button class="btn small" id="aiMissing">AI: hiányzók kitöltése (következő 3 hét)</button>
         <button class="btn small ghost" id="aiAll">AI: mind újragenerálása (következő 3 hét)</button>
-        <button class="btn small ghost" id="aiPosters" title="AI nélkül, ingyenes: a kész filmek hiányzó plakátjait keresi meg újra">Hiányzó plakátok pótlása</button>
+        <button class="btn small ghost" id="aiPosters" title="AI nélkül, ingyenes: a műsorra vett filmek hiányzó plakátjait keresi meg">Hiányzó plakátok pótlása</button>
+        <button class="btn small ghost" id="postersForce" title="Minden plakátot újrakeres (pl. ha megjelent a magyar plakát)">Plakátok újrakeresése</button>
       </div>
     </div>
+    ${
+      data.tmdbKey
+        ? `<p class="small ok-line">✓ Plakátforrás: TMDB API (magyar plakát előnyben). Szinkronizáláskor és új film bepipálásakor magától lefut.</p>`
+        : `<p class="small error">Nincs beállítva TMDB API-kulcs (TMDB_API_KEY), ezért a plakátkeresés nagy valószínűséggel nem talál semmit. Az ingyenes kulcsot a themoviedb.org-on lehet kérni, és a Netlify környezeti változói közé kell felvenni.</p>`
+    }
     <p class="muted small">Az AI a webet is átnézi, filmenként 1–3 perc, és Netlify-kreditbe kerül, ezért csak gombnyomásra, a műsorra vett filmekre fut. Amíg dolgozik, csak az állapotsáv frissül; az oldal akkor töltődik újra, amikor minden film elkészült.</p>
     <div id="aiProgress" class="progress hidden"></div>
     <div class="tablewrap"><table class="admin">
@@ -644,7 +654,8 @@ async function renderAdmin(section = "releases") {
     confirm("Újragenerálja a következő 3 hét összes műsorra vett filmjének AI-adatait? (A kézi javítások megmaradnak.)") &&
     enrich({ from: w[0], to: w[2], mode: "all" }, "AI újragenerálás elindítva"),
   );
-  on("#aiPosters", "onclick", () => enrich({ from, to, mode: "posters" }, "Plakátkeresés elindítva; pár perc múlva frissítsd az oldalt"));
+  on("#aiPosters", "onclick", () => enrich({ from, to, mode: "posters" }, "Plakátkeresés elindítva; 1-2 perc múlva frissítsd az oldalt"));
+  on("#postersForce", "onclick", () => enrich({ from, to, mode: "posters", force: true }, "Plakátok újrakeresése elindítva; 1-2 perc múlva frissítsd az oldalt"));
 
   view.querySelectorAll("tr[data-id]").forEach((tr) => {
     const id = tr.dataset.id;
@@ -682,7 +693,7 @@ async function renderAdmin(section = "releases") {
     b.textContent = "Szinkronizálás…";
     try {
       const r = await api("/api/sync-releases", { method: "POST" });
-      $("#syncResult").innerHTML = `<div class="ok-box">✔ ${esc(r.sourceTitle)}: ${r.count} film a hivatalos listában, ebből ${r.matched} van a mi műsorlistánkon.</div>`;
+      $("#syncResult").innerHTML = `<div class="ok-box">✔ ${esc(r.sourceTitle)}: ${r.count} film a hivatalos listában, ebből ${r.matched} van a mi műsorlistánkon.${r.postersStarted ? " A hiányzó plakátok keresése elindult." : ""}</div>`;
       toast("Megjelenések szinkronizálva");
       setTimeout(again, 1200);
     } catch (err) {

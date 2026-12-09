@@ -6,6 +6,7 @@ import type { ReleasesDoc } from "./releases.ts";
 //   ai/<filmId>       – a film AI-gazdagítása (egy író: enrich háttérfüggvény)
 //   releases.json     – a hivatalos heti megjelenések (filmforgalmazok.hu szinkron, admin)
 //   credentials.json  – forgalmazói belépési adatok (admin szerkeszti)
+//   posters.json      – filmId → plakát (TMDB API / weboldalak), az AI-tól függetlenül
 //   onboarding.json   – az admin által szerkesztett onboarding tartalom (HTML); ha nincs, a beépített alapváltozat látszik
 
 export interface Film {
@@ -101,6 +102,16 @@ export async function loadOnboarding(): Promise<OnboardingDoc | null> {
 export async function saveOnboarding(v: OnboardingDoc | null): Promise<void> {
   if (v) await store().setJSON("onboarding.json", v);
   else await store().delete("onboarding.json");
+}
+
+export type Posters = Record<string, { url: string; source: string; hu: boolean; at: string }>;
+
+export async function loadPosters(): Promise<Posters> {
+  return ((await store().get("posters.json", { type: "json" })) as Posters | null) ?? {};
+}
+
+export async function savePosters(v: Posters): Promise<void> {
+  await store().setJSON("posters.json", v);
 }
 
 export type Credentials = Record<string, { lines: string[] }>;

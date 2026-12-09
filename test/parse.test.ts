@@ -74,3 +74,27 @@ test("hivatalos listából felvett film: rid szerinti párosítás, az Excel-imp
   const { films } = mergeFilms([manual], rowsToFilms([row({ week: "2026-12-24", b: "Jumanji: Open World", d: "InterCom" })]));
   assert.ok(films.some((f) => f.id === "m1"));
 });
+
+test("findPoster: TMDB API, IMDb-azonosítóból, magyar plakát előnyben", async () => {
+  const { findPoster } = await import("../src/lib/enrich.ts");
+  const orig = globalThis.fetch;
+  process.env.TMDB_API_KEY = "teszt";
+  const calls: string[] = [];
+  globalThis.fetch = (async (input: any) => {
+    const u = String(input);
+    calls.push(u);
+    const json = (o: unknown) => new Response(JSON.stringify(o), { headers: { "content-type": "application/json" } });
+    if (u.includes("/find/tt123")) return json({ movie_results: [{ id: 42 }] });
+    if (u.includes("/movie/42/images")) return json({ posters: [{ iso_639_1: "en", file_path: "/en.jpg" }, { iso_639_1: "hu", file_path: "/hu.jpg" }] });
+    if (u.startsWith("https://image.tmdb.org/")) return new Response("x", { headers: { "content-type": "image/jpeg" } });
+    return new Response("", { status: 404 });
+  }) as typeof fetch;
+  try {
+    const hit = await findPoster({ imdb: "https://www.imdb.com/title/tt123/", tmdbUrl: null, aiPoster: null, title: "X", year: "2026" });
+    assert.deepEqual(hit, { url: "https://image.tmdb.org/t/p/w500/hu.jpg", source: "TMDB", hu: true });
+    assert.ok(calls[0].includes("api_key=teszt"));
+  } finally {
+    globalThis.fetch = orig;
+    delete process.env.TMDB_API_KEY;
+  }
+});
